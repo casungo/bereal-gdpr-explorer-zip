@@ -1,11 +1,15 @@
 <script lang="ts">
   import { ExternalLink } from "@lucide/svelte";
   import BrandLogo from "@/components/BrandLogo.svelte";
+  import ThemeToggle from "@/components/ui/ThemeToggle.svelte";
   import { APP_DISCLAIMER, APP_NAME } from "@/lib/brand";
   import { APP_VERSION } from "@/lib/version";
 </script>
 
-<header class="mb-10 text-center md:mb-12">
+<header class="relative mb-10 text-center md:mb-12">
+  <div class="absolute right-0 top-0">
+    <ThemeToggle />
+  </div>
   <BrandLogo class="mx-auto size-20" alt="{APP_NAME} logo" priority={true} />
   <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
     <span class="font-semibold text-base-content/80">{APP_NAME}</span>

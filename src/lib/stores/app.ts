@@ -1,63 +1,65 @@
-import { get, writable } from "svelte/store";
+import { get, writable, type Writable } from "svelte/store";
 import { demoData, demoMedia } from "../demo-data";
-import type {
-  BeRealData,
-  ImportCompatibilityReport,
-  MediaMap,
-  ProgressCallback,
-} from "../types";
-import { ArchiveParseError, parseBeRealZip } from "../zip-parser";
+import type { BeRealData, ImportCompatibilityReport, MediaMap } from "../types";
+import {
+  ArchiveParseError,
+  MediaResolver,
+  parseBeRealZip,
+} from "../zip-parser";
 
 type ProgressInfo = { total: number; loaded: number; message: string };
 
 interface AppStore {
-  data: import("svelte/store").Writable<BeRealData | null>;
-  media: import("svelte/store").Writable<MediaMap | null>;
-  report: import("svelte/store").Writable<ImportCompatibilityReport | null>;
-  isLoading: import("svelte/store").Writable<boolean>;
-  progress: import("svelte/store").Writable<ProgressInfo>;
-  error: import("svelte/store").Writable<string | null>;
+  data: Writable<BeRealData | null>;
+  media: Writable<MediaMap | null>;
+  mediaResolver: Writable<MediaResolver | null>;
+  privacyMode: Writable<boolean>;
+  report: Writable<ImportCompatibilityReport | null>;
+  isLoading: Writable<boolean>;
+  progress: Writable<ProgressInfo>;
+  error: Writable<string | null>;
   loadFiles: (zipFile: File, gzFile: File | null) => Promise<void>;
   loadDemoData: () => void;
   resetData: () => void;
+  togglePrivacyMode: () => void;
 }
 
 export function userMessageForArchiveError(error: unknown): string {
-  if (!(error instanceof ArchiveParseError)) {
-    return "An unknown error occurred during parsing.";
-  }
+  return error instanceof ArchiveParseError
+    ? error.message
+    : "An unknown error occurred during parsing.";
+}
 
-  switch (error.code) {
-    case "INPUT_TOO_LARGE":
-    case "TOO_MANY_ENTRIES":
-    case "ENTRY_TOO_LARGE":
-    case "ARCHIVE_TOO_LARGE":
-      return "This export exceeds the supported archive limits.";
-    case "INVALID_FILE_TYPE":
-      return "Invalid file format. Please select the correct BeReal export files.";
-    case "INVALID_ANALYTICS":
-      return "The analytics file appears to be corrupted or invalid.";
-    case "INVALID_STRUCTURE":
-      return "The files do not contain a supported BeReal data structure.";
-    case "INVALID_ARCHIVE":
-      return "The ZIP file appears to be corrupted or invalid. Please try again.";
+function releaseMedia(
+  media: MediaMap | null,
+  resolver: MediaResolver | null,
+): void {
+  resolver?.dispose();
+  const urls = new Set(Object.values(media ?? {}));
+  for (const url of urls) {
+    if (typeof url === "string" && url.startsWith("blob:"))
+      URL.revokeObjectURL(url);
   }
 }
 
 function createAppStore(): AppStore {
   const data = writable<BeRealData | null>(null);
   const media = writable<MediaMap | null>(null);
+  const mediaResolver = writable<MediaResolver | null>(null);
+  const privacyMode = writable(false);
   const report = writable<ImportCompatibilityReport | null>(null);
-  const isLoading = writable<boolean>(false);
+  const isLoading = writable(false);
   const progress = writable<ProgressInfo>({
     total: 100,
     loaded: 0,
     message: "",
   });
   const error = writable<string | null>(null);
+  let importId = 0;
 
   async function loadFiles(zipFile: File, gzFile: File | null): Promise<void> {
-    report.set(null);
+    resetData();
+    const currentImport = importId;
     if (!zipFile) {
       error.set("Please select a ZIP file.");
       return;
@@ -74,61 +76,57 @@ function createAppStore(): AppStore {
     }
 
     isLoading.set(true);
-    error.set(null);
     progress.set({ total: 100, loaded: 0, message: "Starting..." });
 
     try {
-      const result = await parseBeRealZip(
-        zipFile,
-        gzFile,
-        (p: Parameters<ProgressCallback>[0]) => {
-          progress.set(p);
-        },
-      );
+      const result = await parseBeRealZip(zipFile, gzFile, (update) => {
+        if (currentImport === importId) progress.set(update);
+      });
 
-      if (!result || !result.data) {
-        throw new Error("No valid data could be extracted from the files.");
+      if (currentImport !== importId) {
+        releaseMedia(result.media, result.mediaResolver);
+        return;
       }
 
       report.set(result.report);
+      mediaResolver.set(result.mediaResolver);
+      media.set(result.media);
       data.set(result.data);
-      media.set(result.media || {});
     } catch (e) {
-      error.set(userMessageForArchiveError(e));
-      data.set(null);
-      media.set(null);
-      report.set(null);
+      if (currentImport === importId) error.set(userMessageForArchiveError(e));
     } finally {
-      isLoading.set(false);
+      if (currentImport === importId) isLoading.set(false);
     }
   }
 
   function resetData(): void {
-    const currentMedia = get(media);
-    if (currentMedia) {
-      Object.values(currentMedia).forEach((url: string) => {
-        if (typeof url === "string" && url.startsWith("blob:")) {
-          URL.revokeObjectURL(url);
-        }
-      });
-    }
-
+    importId++;
+    releaseMedia(get(media), get(mediaResolver));
     data.set(null);
     media.set(null);
+    mediaResolver.set(null);
     report.set(null);
+    isLoading.set(false);
     error.set(null);
     progress.set({ total: 100, loaded: 0, message: "" });
   }
 
   function loadDemoData(): void {
     resetData();
-    data.set(demoData);
+    mediaResolver.set(MediaResolver.fromMap(demoMedia));
     media.set(demoMedia);
+    data.set(demoData);
+  }
+
+  function togglePrivacyMode(): void {
+    privacyMode.update((enabled) => !enabled);
   }
 
   return {
     data,
     media,
+    mediaResolver,
+    privacyMode,
     report,
     isLoading,
     progress,
@@ -136,6 +134,7 @@ function createAppStore(): AppStore {
     loadFiles,
     loadDemoData,
     resetData,
+    togglePrivacyMode,
   };
 }
 

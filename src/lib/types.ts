@@ -24,13 +24,13 @@ export interface Memory {
   music?: {
     track: string;
     artist: string;
-    openUrl: string;
-    artwork: string;
-    providerId: string;
-    isrc: string;
-    visibility: string;
-    audioType: string;
-    provider: string;
+    openUrl?: string;
+    artwork?: string;
+    providerId?: string;
+    isrc?: string;
+    visibility?: string;
+    audioType?: string;
+    provider?: string;
   };
   primary: Media;
   secondary: Media;
@@ -109,7 +109,7 @@ export interface Post {
 export interface Comment {
   id: string;
   postId: string;
-  author?: { id: string; username: string };
+  author?: { id?: string; username: string };
   text: string;
   creationDate?: string;
 }

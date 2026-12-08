@@ -27,12 +27,20 @@
   let dragOrigin = { x: 0, y: 0 };
   let didDrag = false;
   let isFullscreen = $state(false);
+  let dialog = $state<HTMLDialogElement>();
   let containerRef: HTMLDivElement;
-  let secondaryRef: HTMLDivElement;
+  let secondaryRef = $state<HTMLDivElement>();
 
-  const mainSrc = $derived(isPrimaryMain ? primarySrc : secondarySrc);
+  const showPrimary = $derived(
+    !!primarySrc && (isPrimaryMain || !secondarySrc),
+  );
+  const mainSrc = $derived(showPrimary ? primarySrc : secondarySrc);
   const secondarySrcToDisplay = $derived(
-    isPrimaryMain ? secondarySrc : primarySrc,
+    primarySrc && secondarySrc
+      ? showPrimary
+        ? secondarySrc
+        : primarySrc
+      : undefined,
   );
 
   function handleSwap(e: MouseEvent | KeyboardEvent) {
@@ -50,17 +58,18 @@
     isFullscreen = true;
   }
 
-  function closeFullscreen() {
-    isFullscreen = false;
-  }
-
-  function closeFullscreenFromBackdrop(e: MouseEvent) {
-    if (e.target === e.currentTarget) {
-      closeFullscreen();
-    }
-  }
+  $effect(() => {
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  });
 
   function handleDragStart(e: PointerEvent) {
+    if (!secondaryRef) return;
     e.preventDefault();
     e.stopPropagation();
     const previewRect = secondaryRef.getBoundingClientRect();
@@ -81,7 +90,7 @@
   }
 
   function handleDragMove(e: PointerEvent) {
-    if (!isDragging) return;
+    if (!isDragging || !secondaryRef) return;
     const containerRect = containerRef.getBoundingClientRect();
     const previewRect = secondaryRef.getBoundingClientRect();
 
@@ -106,7 +115,7 @@
   }
 
   function handleDragEnd(e: PointerEvent) {
-    if (!isDragging) return;
+    if (!isDragging || !secondaryRef) return;
     const { width, height } = containerRef.getBoundingClientRect();
     const previewRect = secondaryRef.getBoundingClientRect();
     const relativeX = dragPosition.x + previewRect.width / 2;
@@ -159,7 +168,7 @@
   {#if mainSrc}
     <img
       src={mainSrc}
-      alt={isPrimaryMain ? altPrimary : altSecondary}
+      alt={showPrimary ? altPrimary : altSecondary}
       class="absolute inset-0 w-full h-full object-contain"
       loading="lazy"
       decoding="async"
@@ -191,7 +200,7 @@
     >
       <img
         src={secondarySrcToDisplay}
-        alt={isPrimaryMain ? altSecondary : altPrimary}
+        alt={showPrimary ? altSecondary : altPrimary}
         class="absolute inset-0 w-full h-full object-cover"
         loading="lazy"
         decoding="async"
@@ -223,31 +232,38 @@
 </div>
 
 {#if isFullscreen}
-  <div
-    class="fixed inset-0 z-[100] bg-black/95 p-3 sm:p-6"
-    role="dialog"
-    aria-modal="true"
-    onclick={closeFullscreenFromBackdrop}
-    onkeydown={(e) => e.key === "Escape" && closeFullscreen()}
-    tabindex="-1"
+  <dialog
+    bind:this={dialog}
+    class="modal h-dvh max-h-none w-screen max-w-none bg-black/95 p-3 sm:p-6"
+    aria-label="Fullscreen media"
+    onclose={() => (isFullscreen = false)}
   >
-    <button
-      class="btn btn-circle btn-sm absolute right-4 top-4 z-10"
-      aria-label="Close media"
-      onclick={closeFullscreen}
-    >
-      <X class="w-4 h-4" />
-    </button>
-    <div class="h-full w-full flex items-center justify-center">
+    <div class="flex h-full w-full items-center justify-center">
       {#if mainSrc}
         <img
           src={mainSrc}
-          alt={isPrimaryMain ? altPrimary : altSecondary}
+          alt={showPrimary ? altPrimary : altSecondary}
           class="max-h-full max-w-full object-contain"
         />
       {/if}
     </div>
-  </div>
+    <div class="absolute right-4 top-4 flex gap-2">
+      {#if primarySrc && secondarySrc}
+        <button type="button" class="btn btn-sm" onclick={handleSwap}>
+          <Repeat2 class="size-4" />
+          Swap cameras
+        </button>
+      {/if}
+      <button
+        type="button"
+        class="btn btn-circle btn-sm"
+        aria-label="Close media"
+        onclick={() => dialog?.close()}
+      >
+        <X class="size-4" />
+      </button>
+    </div>
+  </dialog>
 {/if}
 
 <style>

@@ -37,6 +37,10 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           test "$RELEASE_TAG" = "v$VERSION"
           grep -Fq "## $VERSION -" CHANGELOG.md
+          grep -Fxq "const CACHE_NAME = \"bereal-shell-v$VERSION\";" public/sw.js || {
+            echo "::error file=public/sw.js::CACHE_NAME must be bereal-shell-v$VERSION"
+            exit 1
+          }
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium

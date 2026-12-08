@@ -14,50 +14,61 @@ function normalizeTheme(theme: string | null): Theme | null {
   return null;
 }
 
-const getInitialTheme = (): Theme => {
-  if (typeof window !== "undefined") {
-    const savedTheme = normalizeTheme(localStorage.getItem("theme"));
-    if (savedTheme) {
-      return savedTheme;
-    }
-
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "bereal-dark"
-      : "bereal-light";
+function getSavedTheme(): Theme | null {
+  try {
+    return normalizeTheme(window.localStorage.getItem("theme"));
+  } catch {
+    return null;
   }
-  return "bereal-light";
-};
+}
 
 function createThemeStore() {
-  const { subscribe, set, update } = writable<Theme>(getInitialTheme());
+  const darkPreference =
+    typeof window !== "undefined"
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : undefined;
+  let unsavedTheme: Theme | null = null;
+  const getTheme = (): Theme =>
+    unsavedTheme ??
+    (darkPreference && getSavedTheme()) ??
+    (darkPreference?.matches ? "bereal-dark" : "bereal-light");
+  let currentTheme = getTheme();
+  const { subscribe, set } = writable(currentTheme);
+
+  function applyTheme(theme: Theme) {
+    currentTheme = theme;
+    if (darkPreference) {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+    set(theme);
+  }
+
+  function selectTheme(theme: Theme) {
+    if (darkPreference) {
+      try {
+        window.localStorage.setItem("theme", theme);
+        unsavedTheme = null;
+      } catch {
+        unsavedTheme = theme;
+      }
+    }
+    applyTheme(theme);
+  }
+
+  function syncTheme() {
+    applyTheme(getTheme());
+  }
 
   return {
     subscribe,
-    set: (value: Theme) => {
-      if (typeof window !== "undefined") {
-        localStorage.setItem("theme", value);
-        document.documentElement.setAttribute("data-theme", value);
-      }
-      set(value);
-    },
-    toggle: () => {
-      update((currentTheme: Theme) => {
-        const newTheme: Theme =
-          currentTheme === "bereal-light" ? "bereal-dark" : "bereal-light";
-        if (typeof window !== "undefined") {
-          localStorage.setItem("theme", newTheme);
-          document.documentElement.setAttribute("data-theme", newTheme);
-        }
-        return newTheme;
-      });
-    },
-
+    set: selectTheme,
+    toggle: () =>
+      selectTheme(
+        currentTheme === "bereal-light" ? "bereal-dark" : "bereal-light",
+      ),
     init: () => {
-      if (typeof window !== "undefined") {
-        const theme = getInitialTheme();
-        document.documentElement.setAttribute("data-theme", theme);
-        set(theme);
-      }
+      darkPreference?.addEventListener("change", syncTheme);
+      syncTheme();
     },
   };
 }

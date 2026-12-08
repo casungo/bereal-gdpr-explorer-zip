@@ -1,0 +1,30 @@
+name: Import compatibility report
+description: Report missing or unrecognized sections in a BeReal export.
+title: "Import compatibility: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. In the app, open **Import compatibility** and select **Copy report**.
+        Review the sanitized JSON before posting it. Never upload a personal GDPR ZIP, private messages, photos, or screenshots containing personal information.
+        Report vulnerabilities privately using the [security policy](https://github.com/casungo/bereal-gdpr-explorer-zip/security/policy).
+  - type: input
+    id: browser-os
+    attributes:
+      label: Browser and operating system
+      placeholder: Firefox 145 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: report-json
+    attributes:
+      label: Anonymized import compatibility report JSON
+      description: Paste the JSON from Copy report after checking it for personal information.
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: affected-section
+    attributes:
+      label: What was missing or looked wrong?
+      description: Describe the affected section without including any personal content.

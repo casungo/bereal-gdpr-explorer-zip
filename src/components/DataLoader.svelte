@@ -55,7 +55,13 @@
           </div>
         {/if}
 
-        <FileDropZone {zipFile} {gzFile} onFilesSelected={handleFiles} />
+        <FileDropZone
+          {zipFile}
+          {gzFile}
+          onFilesSelected={handleFiles}
+          onRemoveZip={() => (zipFile = null)}
+          onRemoveGz={() => (gzFile = null)}
+        />
         <div
           class="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:justify-center"
         >

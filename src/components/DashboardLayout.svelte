@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Menu } from "@lucide/svelte";
+  import type { Snippet } from "svelte";
+  import { Menu, Search } from "@lucide/svelte";
   import BrandLogo from "@/components/BrandLogo.svelte";
 
   let {
@@ -7,12 +8,14 @@
     title,
     children,
     sidebar,
-  } = $props<{
+    onOpenSearch,
+  }: {
     sidebarOpen: boolean;
     title: string;
-    children: any;
-    sidebar: any;
-  }>();
+    children: Snippet;
+    sidebar: Snippet;
+    onOpenSearch: () => void;
+  } = $props();
 </script>
 
 <div class="drawer lg:drawer-open">
@@ -24,30 +27,33 @@
   />
 
   <div class="drawer-content flex flex-col">
-    <!-- Mobile Header -->
     <header
-      class="navbar w-full bg-base-100/90 shadow-[0_1px_0_oklch(0_0_0/0.06)] backdrop-blur-xl lg:hidden"
+      class="navbar h-16 w-full gap-2 bg-base-100/90 shadow-[0_1px_0_oklch(0_0_0/0.06)] backdrop-blur-xl lg:px-8"
     >
-      <div class="flex-none">
-        <label for="drawer-toggle" class="btn btn-square btn-ghost">
-          <Menu class="w-6 h-6" />
-        </label>
-      </div>
+      <button
+        type="button"
+        class="btn btn-square btn-ghost lg:hidden"
+        aria-label="Open navigation menu"
+        aria-expanded={sidebarOpen}
+        aria-controls="dashboard-sidebar"
+        onclick={() => (sidebarOpen = !sidebarOpen)}
+      >
+        <Menu class="size-6" />
+      </button>
       <div class="flex min-w-0 flex-1 items-center gap-3">
-        <BrandLogo class="size-8" />
-        <h1 class="text-xl font-semibold">
-          {title}
-        </h1>
+        <BrandLogo class="size-8 shrink-0 lg:hidden" />
+        <h1 class="text-xl font-semibold">{title}</h1>
       </div>
-    </header>
-
-    <!-- Desktop Header -->
-    <header
-      class="hidden h-16 items-center bg-base-100/90 px-8 shadow-[0_1px_0_oklch(0_0_0/0.06)] backdrop-blur-xl lg:flex"
-    >
-      <h2 class="text-xl font-semibold">
-        {title}
-      </h2>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm shrink-0"
+        aria-label="Search archive"
+        aria-keyshortcuts="Control+K Meta+K"
+        onclick={onOpenSearch}
+      >
+        <Search class="size-4" />
+        <span class="hidden sm:inline">Search</span>
+      </button>
     </header>
 
     <main class="flex-1 bg-base-200 p-4 md:p-8">
@@ -57,7 +63,7 @@
     </main>
   </div>
 
-  <div class="drawer-side z-50">
+  <div id="dashboard-sidebar" class="drawer-side z-50">
     <label for="drawer-toggle" aria-label="close sidebar" class="drawer-overlay"
     ></label>
     {@render sidebar()}

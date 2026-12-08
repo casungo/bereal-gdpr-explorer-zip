@@ -50,6 +50,7 @@ const structuredData = {
 <html lang="en" data-theme="bereal-light">
   <head>
     <meta charset="UTF-8" />
+    <script is:inline src="/theme-init.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex, follow" />}
@@ -102,21 +103,9 @@ const structuredData = {
     <slot />
 
     <script>
-      const savedTheme = localStorage.getItem("theme");
-      const theme =
-        savedTheme === "bereal-dark" ||
-        savedTheme === "halloween" ||
-        savedTheme === "dark"
-          ? "bereal-dark"
-          : savedTheme === "bereal-light" ||
-              savedTheme === "autumn" ||
-              savedTheme === "light"
-            ? "bereal-light"
-            : window.matchMedia("(prefers-color-scheme: dark)").matches
-              ? "bereal-dark"
-              : "bereal-light";
-      localStorage.setItem("theme", theme);
-      document.documentElement.setAttribute("data-theme", theme);
+      import { themeStore } from "@/lib/stores/theme";
+
+      themeStore.init();
 
       window.addEventListener("load", () => {
         if (window.isSecureContext && "serviceWorker" in navigator) {

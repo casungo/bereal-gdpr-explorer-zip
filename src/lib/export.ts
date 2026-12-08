@@ -1,6 +1,6 @@
 function encodeCsvCell(value: unknown): string {
   let cell = value === null || value === undefined ? "" : String(value);
-  if (/^\s*[=+\-@]/.test(cell)) {
+  if (/^\s*[=+\-@\t\r]/.test(cell)) {
     cell = `'${cell}`;
   }
   return `"${cell.replace(/"/g, '""')}"`;
@@ -26,7 +26,9 @@ export function exportToCsv(
   filename: string,
 ): void {
   const csvString = convertToCSV(data);
-  const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob(["\uFEFF", csvString], {
+    type: "text/csv;charset=utf-8;",
+  });
   const link = document.createElement("a");
   if (link.download !== undefined) {
     const url = URL.createObjectURL(blob);

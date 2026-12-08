@@ -1,8 +1,26 @@
-type SortDirection = "ascending" | "descending";
+export type SortDirection = "ascending" | "descending";
 
 interface SortConfig<T> {
   key: keyof T;
   direction: SortDirection;
+}
+
+function compareValues(a: unknown, b: unknown): number {
+  if (typeof a === "string" && typeof b === "string") {
+    const first = a.toLowerCase();
+    const second = b.toLowerCase();
+    return first < second ? -1 : first > second ? 1 : 0;
+  }
+  if (typeof a === "number" && typeof b === "number") {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  if (a instanceof Date && b instanceof Date) {
+    return compareValues(a.getTime(), b.getTime());
+  }
+  if (typeof a === "boolean" && typeof b === "boolean") {
+    return Number(a) - Number(b);
+  }
+  return 0;
 }
 
 export function createSortableData<T extends object>(
@@ -20,26 +38,11 @@ export function createSortableData<T extends object>(
         const aValue = a[config.key];
         const bValue = b[config.key];
 
-        if (aValue === undefined || aValue === null) return 1;
-        if (bValue === undefined || bValue === null) return -1;
+        if (aValue == null) return bValue == null ? 0 : 1;
+        if (bValue == null) return -1;
 
-        // biome-ignore lint/suspicious/noExplicitAny: generic sorting needs any
-        let valA: any = aValue;
-        // biome-ignore lint/suspicious/noExplicitAny: generic sorting needs any
-        let valB: any = bValue;
-
-        if (typeof valA === "string" && typeof valB === "string") {
-          valA = valA.toLowerCase();
-          valB = valB.toLowerCase();
-        }
-
-        if (valA < valB) {
-          return config.direction === "ascending" ? -1 : 1;
-        }
-        if (valA > valB) {
-          return config.direction === "ascending" ? 1 : -1;
-        }
-        return 0;
+        const order = compareValues(aValue, bValue);
+        return config.direction === "ascending" ? order : -order;
       });
     }
     return sortableItems;
@@ -62,8 +65,8 @@ export function createSortableData<T extends object>(
     get sortedItems() {
       return sortedItems;
     },
-    get sortConfig() {
-      return sortConfig;
+    getSortDirection(key: keyof T) {
+      return sortConfig?.key === key ? sortConfig.direction : undefined;
     },
     requestSort,
   };

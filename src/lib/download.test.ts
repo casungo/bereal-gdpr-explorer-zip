@@ -264,7 +264,7 @@ describe("prepared download artifacts", () => {
 
   it("builds a selected-media ZIP with metadata, original extensions, sidecars, and dates", async () => {
     const post = makePost({
-      caption: "Synthetic caption",
+      caption: `Caption & <tag> "quotes" 'apostrophe' 😀`,
       location: { latitude: 45.5, longitude: 9.25 },
       btsMedia: btsVideo,
     });
@@ -308,7 +308,7 @@ describe("prepared download artifacts", () => {
       id: "post-1",
       takenAt: "2026-01-01T12:00:00.000Z",
       location: { latitude: 45.5, longitude: 9.25 },
-      caption: "Synthetic caption",
+      caption: `Caption & <tag> "quotes" 'apostrophe' 😀`,
       isMemory: false,
     });
     expect(zip.file(`${folder}/primary.jpg`)!.date.getTime()).toBe(
@@ -329,8 +329,12 @@ describe("prepared download artifacts", () => {
       xmlns:xmp="http://ns.adobe.com/xap/1.0/"
       xmp:CreateDate="2026-01-01T12:00:00.000Z"
       photoshop:DateCreated="2026-01-01T12:00:00.000Z"
-      exif:GPSLatitude="45.5"
-      exif:GPSLongitude="9.25" />
+      exif:GPSLatitude="45,30.0000N"
+      exif:GPSLongitude="009,15.0000E">
+      <dc:description xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <rdf:Alt><rdf:li xml:lang="x-default">Caption &amp; &lt;tag&gt; &quot;quotes&quot; &apos;apostrophe&apos; 😀</rdf:li></rdf:Alt>
+      </dc:description>
+    </rdf:Description>
   </rdf:RDF>
 </x:xmpmeta>
 `;
@@ -368,12 +372,191 @@ describe("prepared download artifacts", () => {
     ]);
   });
 
+  it("writes flat ZIP names and omits GPS from sidecars without a location", async () => {
+    const post = makePost({ btsMedia: btsVideo });
+    mockMediaFetch({
+      "blob:primary": new Blob([webpBytes], { type: "image/webp" }),
+      "blob:secondary": new Blob([jpegBytes], { type: "image/jpeg" }),
+      "blob:video": new Blob([mp4Bytes], { type: "video/mp4" }),
+    });
+    const mediaMap = {
+      [primaryImage.path]: "blob:primary",
+      [secondaryImage.path]: "blob:secondary",
+      [btsVideo.path]: "blob:video",
+    };
+    const artifact = await prepareDownloadArtifact(
+      [post],
+      mediaMap,
+      { primary: true, secondary: true, merged: false, video: true },
+      "flat",
+      { flatLayout: true },
+    );
+    const zip = await JSZip.loadAsync(await artifact.blob.arrayBuffer());
+    const prefix = format(new Date(post.takenAt), "yyyy-MM-dd-HH-mm-ss");
+    expect(artifact.filename).toBe("flat.zip");
+    expect(Object.keys(zip.files).sort()).toEqual(
+      [
+        "metadata.json",
+        "primary.webp",
+        "primary.xmp",
+        "secondary.jpg",
+        "video.mp4",
+        "video.xmp",
+      ].map((name) => `${prefix}_${name}`),
+    );
+    const xmp = await zip.file(`${prefix}_primary.xmp`)!.async("string");
+    expect(xmp).not.toMatch(/exif:GPS(?:Latitude|Longitude)/);
+
+    const single = await prepareDownloadArtifact(
+      [post],
+      mediaMap,
+      "primary",
+      "single",
+      {
+        flatLayout: true,
+      },
+    );
+    expect(single.filename).toBe("single.zip");
+  });
+
+  it("formats southern and western XMP coordinates and carries rounded minutes", async () => {
+    mockMediaFetch({
+      "blob:video": new Blob([mp4Bytes], { type: "video/mp4" }),
+    });
+    const post = makePost({
+      location: { latitude: -8.001, longitude: -9.9999999 },
+      btsMedia: btsVideo,
+    });
+    const artifact = await prepareDownloadArtifact(
+      [post],
+      { [btsVideo.path]: "blob:video" },
+      "video",
+      "gps",
+      { flatLayout: true },
+    );
+    const zip = await JSZip.loadAsync(await artifact.blob.arrayBuffer());
+    const prefix = format(new Date(post.takenAt), "yyyy-MM-dd-HH-mm-ss");
+    const xmp = await zip.file(`${prefix}_video.xmp`)!.async("string");
+    expect(xmp).toContain('exif:GPSLatitude="08,00.0600S"');
+    expect(xmp).toContain('exif:GPSLongitude="010,00.0000W"');
+  });
+
+  it("reports each prepared item and progress through ZIP generation", async () => {
+    mockMediaFetch({
+      "blob:primary": new Blob([jpegBytes], { type: "image/jpeg" }),
+    });
+    const onProgress = vi.fn();
+    await prepareDownloadArtifact(
+      [makePost(), makePost({ id: "second" })],
+      { [primaryImage.path]: "blob:primary" },
+      "primary",
+      "progress",
+      { onProgress },
+    );
+    expect(onProgress.mock.calls.slice(0, 3)).toEqual([
+      [{ completed: 0, total: 2, phase: "preparing" }],
+      [{ completed: 1, total: 2, phase: "preparing" }],
+      [{ completed: 2, total: 2, phase: "preparing" }],
+    ]);
+    expect(onProgress).toHaveBeenCalledWith({
+      completed: 2,
+      total: 2,
+      phase: "compressing",
+    });
+    expect(onProgress).toHaveBeenLastCalledWith({
+      completed: 2,
+      total: 2,
+      phase: "done",
+    });
+  });
+
+  it("cancels before fetching the next item and honors a pre-aborted signal", async () => {
+    mockMediaFetch({
+      "blob:primary": new Blob([jpegBytes], { type: "image/jpeg" }),
+    });
+    const controller = new AbortController();
+    const mediaMap = { [primaryImage.path]: "blob:primary" };
+    const onProgress = vi.fn(({ completed }) => {
+      if (completed === 1) controller.abort();
+    });
+    await expect(
+      prepareDownloadArtifact(
+        [makePost(), makePost({ id: "second" })],
+        mediaMap,
+        "primary",
+        "cancelled",
+        { signal: controller.signal, onProgress },
+      ),
+    ).rejects.toMatchObject({
+      name: "AbortError",
+      message: "Download cancelled",
+    });
+    await expect(
+      prepareDownloadArtifact(
+        [makePost()],
+        mediaMap,
+        "primary",
+        "pre-aborted",
+        { signal: controller.signal },
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(onProgress).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves leading APP0, non-Exif APP1 and scan data while replacing old EXIF", async () => {
+    const app0 = [0xff, 0xe0, 0, 7, 0x4a, 0x46, 0x49, 0x46, 0];
+    const oldExif = [
+      0xff, 0xff, 0xe1, 0, 9, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x41,
+    ];
+    const xmp = [0xff, 0xe1, 0, 5, 0x58, 0x4d, 0x50];
+    const scan = [
+      0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0xff, 0, 0xe1, 0xff, 0xd9,
+    ];
+    const jpeg = new Uint8Array([
+      0xff,
+      0xd8,
+      ...app0,
+      ...oldExif,
+      ...xmp,
+      ...oldExif,
+      ...scan,
+    ]);
+    mockMediaFetch({
+      "blob:primary": new Blob([jpeg], { type: "image/jpeg" }),
+    });
+    const artifact = await prepareDownloadArtifact(
+      [makePost()],
+      { [primaryImage.path]: "blob:primary" },
+      "primary",
+      "app0",
+    );
+    const bytes = new Uint8Array(await artifact.blob.arrayBuffer());
+    const exifStart = 2 + app0.length;
+    expect([...bytes.slice(0, exifStart + 2)]).toEqual([
+      0xff,
+      0xd8,
+      ...app0,
+      0xff,
+      0xe1,
+    ]);
+    const exifLength = new DataView(bytes.buffer).getUint16(exifStart + 2);
+    expect(
+      new TextDecoder().decode(bytes.slice(exifStart + 4, exifStart + 10)),
+    ).toBe("Exif\0\0");
+    expect([...bytes.slice(exifStart + 2 + exifLength)]).toEqual([
+      ...xmp,
+      ...scan,
+    ]);
+  });
+
   it("embeds EXIF timestamps and GPS only when location exists", async () => {
     mockMediaFetch({
       "blob:primary": new Blob([jpegBytes], { type: "image/jpeg" }),
     });
     const locatedPost = makePost({
       location: { latitude: 45.5, longitude: 9.25 },
+      caption: "A caption",
     });
     const located = await prepareDownloadArtifact(
       [locatedPost],
@@ -395,6 +578,30 @@ describe("prepared download artifacts", () => {
     expect(containsBytes(locatedBytes, [0x90, 0x03])).toBe(true);
     expect(containsBytes(locatedBytes, [0x90, 0x04])).toBe(true);
     expect(containsBytes(locatedBytes, [0x88, 0x25])).toBe(true);
+    const tiff = new DataView(locatedBytes.buffer, 12);
+    const ifd0 = tiff.getUint32(4);
+    const readEntry = (ifd: number, tag: number) => {
+      const count = tiff.getUint16(ifd);
+      for (let index = 0; index < count; index++) {
+        const entry = ifd + 2 + index * 12;
+        if (tiff.getUint16(entry) === tag) return entry;
+      }
+      throw new Error(`Missing EXIF tag ${tag.toString(16)}`);
+    };
+    const readAscii = (entry: number) => {
+      expect(tiff.getUint16(entry + 2)).toBe(2);
+      const length = tiff.getUint32(entry + 4);
+      const offset = length <= 4 ? entry + 8 : tiff.getUint32(entry + 8);
+      return new TextDecoder().decode(
+        locatedBytes.slice(12 + offset, 12 + offset + length),
+      );
+    };
+    expect(readAscii(readEntry(ifd0, 0x010e))).toBe("A caption\0");
+    const exifIfd = tiff.getUint32(readEntry(ifd0, 0x8769) + 8);
+    const expectedOffset = format(new Date(locatedPost.takenAt), "xxx");
+    expect(readAscii(readEntry(exifIfd, 0x9003))).toBe(`${expectedDate}\0`);
+    expect(readAscii(readEntry(exifIfd, 0x9011))).toBe(`${expectedOffset}\0`);
+    expect(readAscii(readEntry(exifIfd, 0x9012))).toBe(`${expectedOffset}\0`);
     expect(located.filename).toBe("located-primary.jpg");
     expect(located.lastModified?.getTime()).toBe(
       new Date(locatedPost.takenAt).getTime(),

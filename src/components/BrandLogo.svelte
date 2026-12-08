@@ -3,11 +3,11 @@
     class: className = "",
     alt = "",
     priority = false,
-  } = $props<{
+  }: {
     class?: string;
     alt?: string;
     priority?: boolean;
-  }>();
+  } = $props();
 </script>
 
 <img

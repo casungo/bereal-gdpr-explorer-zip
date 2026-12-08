@@ -1,7 +1,7 @@
 <script lang="ts">
   import EmptyState from "@/components/ui/EmptyState.svelte";
   import type { ChatMessage, Conversation, MediaMap, User } from "@/lib/types";
-  import { ArrowLeft, MessageCircle, Search } from "@lucide/svelte";
+  import { ArrowLeft, Download, MessageCircle, Search } from "@lucide/svelte";
   import { format, formatDistanceToNow, isSameDay, isValid } from "date-fns";
 
   type Participant = {
@@ -9,18 +9,20 @@
     username: string;
   };
 
-  let {
-    conversations = [],
-    user,
-    media,
-  } = $props<{
+  interface Props {
     conversations?: Conversation[];
     user?: User;
     media: MediaMap;
-  }>();
+  }
+
+  let { conversations = [], user, media }: Props = $props();
 
   let selectedConversationId = $state<string | null>(null);
   let searchQuery = $state("");
+  let messageList = $state<HTMLDivElement>();
+  let exportMenu = $state<HTMLDetailsElement>();
+  let imageDialog = $state<HTMLDialogElement>();
+  let sharedImage = $state<{ url: string; filename: string }>();
 
   const normalizedSearch = $derived(searchQuery.trim().toLowerCase());
 
@@ -28,17 +30,15 @@
     conversations.filter((conversation) => {
       if (!normalizedSearch) return true;
 
-      const otherParticipant = getOtherParticipant(conversation);
-      const lastMessage = conversation.messages.at(-1);
-      return [
-        conversation.id,
-        otherParticipant?.username,
-        lastMessage?.content,
-        lastMessage?.creationDate,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(normalizedSearch);
+      return (
+        conversation.id.toLowerCase().includes(normalizedSearch) ||
+        conversation.participants.some(({ username }) =>
+          username.toLowerCase().includes(normalizedSearch),
+        ) ||
+        conversation.messages.some((message) =>
+          matchesMessage(message, normalizedSearch),
+        )
+      );
     }),
   );
 
@@ -52,6 +52,21 @@
     ),
   );
 
+  const matchingMessages = $derived(
+    normalizedSearch
+      ? (selectedConversation?.messages.filter((message) =>
+          matchesMessage(message, normalizedSearch),
+        ).length ?? 0)
+      : 0,
+  );
+
+  $effect(() => {
+    const conversationId = selectedConversationId ?? activeConversationId;
+    if (conversationId && messageList) {
+      messageList.scrollTop = messageList.scrollHeight;
+    }
+  });
+
   $effect(() => {
     if (
       selectedConversationId &&
@@ -62,6 +77,51 @@
       selectedConversationId = null;
     }
   });
+
+  function matchesMessage(message: ChatMessage, query: string) {
+    return (
+      message.content.toLowerCase().includes(query) ||
+      message.creationDate.toLowerCase().includes(query)
+    );
+  }
+
+  function openSharedImage(url: string, path: string) {
+    sharedImage = { url, filename: path.split("/").pop() || "shared-image" };
+    imageDialog?.showModal();
+  }
+
+  function exportChat(conversation: Conversation, extension: "txt" | "json") {
+    const participants = new Map(
+      conversation.participants.map(({ id, username }) => [id, username]),
+    );
+    const content =
+      extension === "json"
+        ? JSON.stringify(conversation, null, 2)
+        : [
+            `Chat ${conversation.id}`,
+            `Participants: ${conversation.participants.map(({ username }) => username).join(", ")}`,
+            "",
+            ...conversation.messages.map((message) => {
+              const sender =
+                participants.get(message.senderId) ?? message.senderId;
+              const attachment = message.media
+                ? ` [${message.media.type}: ${message.media.path}]`
+                : "";
+              return `[${message.creationDate}] ${sender}: ${message.content}${attachment}`;
+            }),
+          ].join("\n");
+    const type =
+      extension === "json" ? "application/json" : "text/plain;charset=utf-8";
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `chat-${conversation.id.replace(/[^a-zA-Z0-9_-]/g, "_")}.${extension}`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    if (exportMenu) exportMenu.open = false;
+  }
 
   function selectConversation(id: string) {
     selectedConversationId = id;
@@ -131,7 +191,8 @@
           <input
             class="min-w-0 grow"
             type="search"
-            placeholder="Search"
+            placeholder="Search chats"
+            aria-label="Search chats"
             bind:value={searchQuery}
           />
         </label>
@@ -142,7 +203,7 @@
           <EmptyState
             icon={Search}
             title="No chats match this search"
-            description="Try a different username, message, or date."
+            description="Try a different username, message, date, or chat ID."
           />
         </div>
       {:else}
@@ -191,11 +252,13 @@
     <section
       class="{selectedConversationId
         ? 'flex'
-        : 'hidden lg:flex'} min-h-[32rem] flex-col overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-sm lg:min-h-0"
+        : 'hidden lg:flex'} h-[calc(100dvh-8.5rem)] min-h-[32rem] lg:h-auto flex-col overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-sm lg:min-h-0"
     >
       {#if selectedConversation}
         {@const selectedParticipant = getOtherParticipant(selectedConversation)}
-        <header class="flex items-center gap-3 border-b border-base-300 p-4">
+        <header
+          class="flex flex-wrap items-center gap-3 border-b border-base-300 p-4"
+        >
           <button
             class="btn btn-ghost btn-sm btn-circle lg:hidden"
             onclick={showConversationList}
@@ -210,7 +273,7 @@
               </span>
             </div>
           </div>
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <h2 class="truncate text-base font-semibold">
               @{selectedParticipant?.username || "Unknown"}
             </h2>
@@ -218,9 +281,38 @@
               {selectedConversation.messages.length} messages
             </p>
           </div>
+          {#if normalizedSearch}
+            <span class="badge badge-outline badge-sm" aria-live="polite">
+              {matchingMessages}
+              {matchingMessages === 1 ? "message match" : "message matches"}
+            </span>
+          {/if}
+          <details class="dropdown dropdown-end" bind:this={exportMenu}>
+            <summary class="btn btn-outline btn-sm">
+              <Download class="size-4" />
+              Export chat
+            </summary>
+            <ul
+              class="menu dropdown-content z-10 mt-2 w-36 rounded-box border border-base-300 bg-base-100 p-1 shadow"
+            >
+              <li>
+                <button onclick={() => exportChat(selectedConversation, "txt")}
+                  >Text (.txt)</button
+                >
+              </li>
+              <li>
+                <button onclick={() => exportChat(selectedConversation, "json")}
+                  >JSON (.json)</button
+                >
+              </li>
+            </ul>
+          </details>
         </header>
 
-        <div class="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+        <div
+          bind:this={messageList}
+          class="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4"
+        >
           <div class="space-y-4">
             {#each selectedConversation.messages as message, index (message.id)}
               {@const isMe = message.senderId === user?.id}
@@ -238,6 +330,9 @@
               {@const mediaUrl = message.media
                 ? media[message.media.path]
                 : null}
+
+              {@const isMatch =
+                normalizedSearch && matchesMessage(message, normalizedSearch)}
 
               {#if message.content || mediaUrl}
                 <div>
@@ -269,6 +364,8 @@
                     {/if}
                     <div
                       class="max-w-[min(82vw,34rem)] rounded-2xl p-3 text-sm shadow-sm"
+                      class:ring-2={isMatch}
+                      class:ring-accent={isMatch}
                       class:bg-primary={isMe}
                       class:text-primary-content={isMe}
                       class:rounded-br-none={isMe}
@@ -277,14 +374,22 @@
                     >
                       {#if mediaUrl}
                         {#if message.media?.type === "image"}
-                          <img
-                            src={mediaUrl}
-                            width={message.media.width}
-                            height={message.media.height}
-                            alt="Shared media"
-                            class="mb-2 max-h-[22rem] max-w-full rounded-lg object-contain"
-                            loading="lazy"
-                          />
+                          {@const imagePath = message.media.path}
+                          <button
+                            type="button"
+                            class="mb-2 block max-w-full cursor-zoom-in rounded-lg focus-visible:outline-2"
+                            aria-label="Enlarge shared image"
+                            onclick={() => openSharedImage(mediaUrl, imagePath)}
+                          >
+                            <img
+                              src={mediaUrl}
+                              width={message.media.width}
+                              height={message.media.height}
+                              alt="Chat attachment"
+                              class="max-h-[22rem] max-w-full rounded-lg object-contain"
+                              loading="lazy"
+                            />
+                          </button>
                         {:else}
                           <video
                             src={mediaUrl}
@@ -326,4 +431,40 @@
       {/if}
     </section>
   </div>
+
+  <dialog
+    bind:this={imageDialog}
+    class="modal"
+    aria-labelledby="shared-image-title"
+    onclose={() => (sharedImage = undefined)}
+  >
+    <div class="modal-box">
+      <h2 id="shared-image-title" class="mb-3 text-lg font-semibold">
+        Shared image
+      </h2>
+      {#if sharedImage}
+        <img
+          src={sharedImage.url}
+          alt="Enlarged chat attachment"
+          class="max-h-[65dvh] w-full rounded-lg object-contain"
+        />
+      {/if}
+      <div class="modal-action">
+        {#if sharedImage}
+          <a
+            class="btn btn-outline"
+            href={sharedImage.url}
+            download={sharedImage.filename}
+          >
+            <Download class="size-4" />
+            Download image
+          </a>
+        {/if}
+        <form method="dialog"><button class="btn">Close</button></form>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop">
+      <button aria-label="Close shared image">Close</button>
+    </form>
+  </dialog>
 {/if}

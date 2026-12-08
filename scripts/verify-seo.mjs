@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
@@ -54,21 +55,66 @@ assert.ok(
   ),
 );
 
+// Astro emits inline scripts for client:load. Verify their hashes in the
+// deployment policy so Astro updates cannot silently break hydration.
+const headers = readFileSync("dist/_headers", "utf8");
+assert.match(headers, /; script-src 'self';/);
+const scriptPolicy = headers.match(/; script-src-elem ([^;]+);/)[1];
+const inlineHashes = new Set();
+for (const html of [home, guide, error]) {
+  assert.match(html, /<head>.*?<script src="\/theme-init\.js"><\/script>/s);
+  assert.match(html, /<script type="module" src="\/_assets\/Layout\./);
+  for (const [, attributes, code] of html.matchAll(
+    /<script\b([^>]*)>(.*?)<\/script>/gs,
+  )) {
+    if (attributes.includes('type="application/ld+json"') || !code) continue;
+    const hash = createHash("sha256").update(code).digest("base64");
+    inlineHashes.add(`'sha256-${hash}'`);
+  }
+}
+assert.deepEqual(
+  new Set(scriptPolicy.split(" ")),
+  new Set(["'self'", ...inlineHashes]),
+);
+
 // Exercise the real service worker against offline navigation and online errors.
+const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 const offlineHome = new Response("Cached home");
+const offlineGuide = new Response("Cached export guide");
+const offlinePages = new Map([
+  ["/", offlineHome],
+  ["/how-to-export-bereal/", offlineGuide],
+]);
 const context = vm.createContext({
   URL,
   Response,
   self: { addEventListener() {}, location: { origin }, skipWaiting() {} },
-  caches: { match: async () => offlineHome },
+  caches: { match: async (path) => offlinePages.get(path) },
   fetch: async () => {
     throw new Error("Offline");
   },
 });
 vm.runInContext(readFileSync("public/sw.js", "utf8"), context);
 assert.equal(
+  vm.runInContext("CACHE_NAME", context),
+  `bereal-shell-v${packageJson.version}`,
+);
+assert.ok(
+  vm.runInContext(
+    'SHELL_URLS.includes("/how-to-export-bereal/") && SHELL_URLS.includes("/theme-init.js")',
+    context,
+  ),
+);
+assert.equal(
   await vm.runInContext(`navigationResponse({url: '${origin}/'})`, context),
   offlineHome,
+);
+assert.equal(
+  await vm.runInContext(
+    `navigationResponse({url: '${origin}/how-to-export-bereal/'})`,
+    context,
+  ),
+  offlineGuide,
 );
 assert.equal(
   (

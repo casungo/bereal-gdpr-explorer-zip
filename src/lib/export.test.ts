@@ -131,6 +131,15 @@ describe("convertToCSV", () => {
       '"value"\r\n"x"\r\n"y"',
     );
   });
+
+  it("guards leading tabs and carriage returns in headers and cells", () => {
+    expect(
+      decodeCsv(convertToCSV([{ "\tHeader": "\ttext", "\rHeader": "\rtext" }])),
+    ).toEqual([
+      ["'\tHeader", "'\rHeader"],
+      ["'\ttext", "'\rtext"],
+    ]);
+  });
 });
 
 describe("exportToCsv", () => {
@@ -139,7 +148,7 @@ describe("exportToCsv", () => {
     vi.unstubAllGlobals();
   });
 
-  it("clicks one download and revokes its Blob URL on the next task", () => {
+  it("downloads UTF-8 with a BOM and revokes its Blob URL on the next task", async () => {
     vi.useFakeTimers();
     const link = {
       download: "",
@@ -153,13 +162,17 @@ describe("exportToCsv", () => {
       createElement: vi.fn(() => link),
       body: { appendChild, removeChild },
     });
-    const createObjectURL = vi.fn(() => "blob:csv");
+    const createObjectURL = vi.fn((_blob: Blob) => "blob:csv");
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
 
-    exportToCsv([{ value: "safe" }], "export.csv");
+    exportToCsv([{ value: "è 😀" }], "export.csv");
 
     expect(createObjectURL).toHaveBeenCalledTimes(1);
+    const bytes = await createObjectURL.mock.calls[0][0].arrayBuffer();
+    expect(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)).toBe(
+      '\uFEFF"value"\r\n"è 😀"',
+    );
     expect(link.setAttribute).toHaveBeenCalledWith("download", "export.csv");
     expect(appendChild).toHaveBeenCalledWith(link);
     expect(link.click).toHaveBeenCalledTimes(1);

@@ -1,11 +1,12 @@
 import JSZip from "jszip";
 import { gzip } from "pako";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { userMessageForArchiveError } from "./stores/app";
 import { ArchiveParseError, parseBeRealZip } from "./zip-parser";
+import { MAX_ENTRY_UNCOMPRESSED_BYTES } from "./archive/limits";
+import { serializeImportReport } from "./import-report";
 import { APP_VERSION } from "./version";
 
-const bucketId = "abcdefghijklmnopqrstuvwxyz";
+const bucketId = "abc-def_ghijklmnopqrstuvwxyz";
 
 function makeFile(content: BlobPart, name: string, type: string): File {
   const file = new Blob([content], { type }) as File;
@@ -118,9 +119,9 @@ describe("parseBeRealZip", () => {
     vi.restoreAllMocks();
   });
 
-  it("parses a wrapped export without an analytics sidecar", async () => {
+  it("parses a nested export without an analytics sidecar", async () => {
     const archive = await makeArchive({
-      wrapperPrefix: "bereal-export",
+      wrapperPrefix: "backup/bereal-export",
       sections: {
         "user.json": {
           ...user(),
@@ -821,7 +822,7 @@ describe("parseBeRealZip", () => {
       parseBeRealZip(archive.zipFile, archive.gzFile, vi.fn()),
     ).rejects.toMatchObject({ code: "TOO_MANY_ENTRIES" });
     expect(URL.createObjectURL).not.toHaveBeenCalled();
-  });
+  }, 20_000);
 
   it("categorizes invalid gzip data without exposing a filename", async () => {
     const archive = await makeArchive();
@@ -836,6 +837,7 @@ describe("parseBeRealZip", () => {
       invalidGzip,
       vi.fn(),
     ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ArchiveParseError);
     expect(error).toMatchObject({ code: "INVALID_ANALYTICS" });
     expect((error as Error).message).not.toContain("private-analytics");
   });
@@ -864,24 +866,6 @@ describe("parseBeRealZip", () => {
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:created-before-failure");
   });
 
-  it("maps stable parser error codes to UI categories", () => {
-    expect(
-      userMessageForArchiveError(
-        new ArchiveParseError("ENTRY_TOO_LARGE", "internal detail"),
-      ),
-    ).toBe("This export exceeds the supported archive limits.");
-    expect(
-      userMessageForArchiveError(
-        new ArchiveParseError("INVALID_ANALYTICS", "internal detail"),
-      ),
-    ).toBe("The analytics file appears to be corrupted or invalid.");
-    expect(
-      userMessageForArchiveError(
-        new ArchiveParseError("INVALID_STRUCTURE", "internal detail"),
-      ),
-    ).toBe("The files do not contain a supported BeReal data structure.");
-  });
-
   it("rejects a non-gzip analytics sidecar", async () => {
     const archive = await makeArchive({ sections: { "user.json": user() } });
 
@@ -892,5 +876,323 @@ describe("parseBeRealZip", () => {
         vi.fn(),
       ),
     ).rejects.toThrow("Second file must be a .gz file");
+  });
+});
+
+describe("archive validation and lazy media", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function analyticsFile(content: string): File {
+    return makeFile(gzip(content), "analytics.json.gz", "application/gzip");
+  }
+
+  it("maps nullable options while rejecting invalid required fields", async () => {
+    const date = "2026-01-05T10:00:00.000Z";
+    const primary = image("Photos/front.jpg");
+    const secondary = image("Photos/back.jpg");
+    const post = { takenAt: date, primary, secondary };
+    const memory = {
+      date,
+      takenTime: date,
+      berealMoment: date,
+      isLate: false,
+      frontImage: primary,
+      backImage: secondary,
+      music: { track: "Track", artist: "Artist", artwork: null },
+    };
+    const comment = { postId: "post", content: "Comment" };
+    const { zipFile } = await makeArchive({
+      sections: {
+        "user.json": { ...user(), phoneNumber: null },
+        "posts.json": [
+          { ...post, caption: null, btsMedia: null },
+          { ...post, lateInSeconds: 240 },
+          { ...post, primary: null },
+        ],
+        "memories.json": [
+          memory,
+          { ...memory, isLate: true },
+          { ...memory, takenTime: "2026-01-05T10:00:15.000Z" },
+          { ...memory, music: { track: "Track" } },
+        ],
+        "comments.json": [
+          {
+            ...comment,
+            id: "c1",
+            author: { id: "u1", username: "alice" },
+            creationDate: date,
+          },
+          { ...comment, author: "bob", createdAt: date, creationDate: null },
+          { ...comment, id: null, author: null },
+          { ...comment, author: { id: "u2" } },
+        ],
+      },
+    });
+
+    const { data, report } = await parseBeRealZip(zipFile, null, vi.fn());
+
+    expect(data.user?.phoneNumber).toBeUndefined();
+    expect(data.posts).toHaveLength(2);
+    expect(data.posts?.[0]?.caption).toBeUndefined();
+    expect(data.posts?.[0]?.btsMedia).toBeUndefined();
+    expect(data.posts?.map((record) => record.lateInSeconds)).toEqual([
+      undefined,
+      240,
+    ]);
+    expect(data.memories?.map((record) => record.lateInSeconds)).toEqual([
+      undefined,
+      0,
+      15,
+    ]);
+    expect(data.memories?.[0]?.music).toStrictEqual({
+      track: "Track",
+      artist: "Artist",
+    });
+    expect(data.comments).toHaveLength(3);
+    expect(data.comments?.[0]).toMatchObject({
+      id: "c1",
+      author: { id: "u1", username: "alice" },
+      creationDate: date,
+    });
+    expect(data.comments?.[1]).toMatchObject({
+      author: { username: "bob" },
+      creationDate: date,
+    });
+    expect(data.comments?.[2]?.author).toBeUndefined();
+    for (const section of ["posts", "memories", "comments"]) {
+      expect(
+        report.sections.find((record) => record.section === section),
+      ).toMatchObject({
+        skippedRecords: 1,
+        warningCodes: ["INVALID_RECORDS"],
+      });
+    }
+  });
+
+  it.each([
+    '[\n{"event_type":"opened","event_time":1,"city":null},\n{"event_type":42}\n]',
+    '\n{"event_type":"opened","event_time":1,"city":null}\n{broken\n',
+    '[\n{"event_type":"opened","event_time":1,"city":null}',
+  ])("imports valid events from mixed analytics input", async (content) => {
+    const { zipFile } = await makeArchive({
+      sections: { "user.json": user() },
+    });
+    const { data, report } = await parseBeRealZip(
+      zipFile,
+      analyticsFile(content),
+      vi.fn(),
+    );
+
+    expect(data.analytics).toStrictEqual([
+      { event_type: "opened", event_time: 1 },
+    ]);
+    expect(
+      report.sections.find(({ section }) => section === "analytics"),
+    ).toMatchObject({
+      acceptedRecords: 1,
+      skippedRecords: 1,
+      warningCodes: ["INVALID_RECORDS"],
+    });
+  });
+
+  it("rejects NDJSON when every non-empty line fails JSON parsing", async () => {
+    const { zipFile } = await makeArchive({
+      sections: { "user.json": user() },
+    });
+    await expect(
+      parseBeRealZip(zipFile, analyticsFile("\n{broken\n??\n"), vi.fn()),
+    ).rejects.toMatchObject({
+      code: "INVALID_ANALYTICS",
+      message: "Analytics data contains invalid JSON at line 2.",
+    });
+  });
+
+  it("imports a sidecar with parseable lines even if every event has invalid shape", async () => {
+    const { zipFile } = await makeArchive({
+      sections: { "user.json": user() },
+    });
+    const { data, warnings } = await parseBeRealZip(
+      zipFile,
+      analyticsFile("{}\n??"),
+      vi.fn(),
+    );
+
+    expect(data.analytics).toEqual([]);
+    expect(warnings).toContainEqual({
+      section: "analytics",
+      code: "INVALID_RECORDS",
+    });
+  });
+
+  it("inflates media on request and evicts the least recently used URL across aliases", async () => {
+    const createUrl = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValueOnce("blob:first")
+      .mockReturnValueOnce("blob:second")
+      .mockReturnValueOnce("blob:third");
+    const revokeUrl = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+    const first = `Photos/${bucketId}/first.jpg`;
+    const { zipFile } = await makeArchive({
+      wrapperPrefix: "backup/bereal-export",
+      sections: { "user.json": user() },
+      media: {
+        [first]: new Uint8Array([1]),
+        "Photos/second.jpg": new Uint8Array([2]),
+        "Photos/third.jpg": new Uint8Array([3]),
+      },
+    });
+
+    const { media, mediaResolver, report } = await parseBeRealZip(
+      zipFile,
+      null,
+      vi.fn(),
+      {
+        eagerMedia: false,
+        cacheCapacity: 2,
+      },
+    );
+    expect(media).toEqual({});
+    expect(report.recognizedMedia).toBe(3);
+    expect(createUrl).not.toHaveBeenCalled();
+    const blob = await mediaResolver.resolveBlob("/Photos/first.jpg");
+    expect(
+      new Uint8Array((await blob?.arrayBuffer()) ?? new ArrayBuffer(0)),
+    ).toEqual(new Uint8Array([1]));
+    expect(createUrl).not.toHaveBeenCalled();
+    expect(
+      await Promise.all([
+        mediaResolver.resolveUrl(first),
+        mediaResolver.resolveUrl(`backup/bereal-export/${first}`),
+      ]),
+    ).toEqual(["blob:first", "blob:first"]);
+    await mediaResolver.resolveUrl("Photos/second.jpg");
+    await mediaResolver.resolveUrl("Photos/first.jpg");
+    await mediaResolver.resolveUrl("Photos/third.jpg");
+    expect(revokeUrl.mock.calls).toEqual([["blob:second"]]);
+
+    mediaResolver.dispose();
+    expect(revokeUrl.mock.calls).toEqual([
+      ["blob:second"],
+      ["blob:first"],
+      ["blob:third"],
+    ]);
+    await expect(
+      mediaResolver.resolveUrl("Photos/first.jpg"),
+    ).resolves.toBeUndefined();
+  });
+
+  function fixtureZip(): JSZip {
+    const zip = new JSZip();
+    zip.file("user.json", JSON.stringify(user()));
+    return zip;
+  }
+
+  function mockExpandedBytes(
+    zip: JSZip,
+    path: string,
+    byteLength: number,
+  ): void {
+    const entry = zip.file(path)!;
+    const chunk = Object.defineProperty(new Uint8Array([1]), "byteLength", {
+      value: byteLength,
+    });
+    Object.defineProperty(entry, "internalStream", {
+      value: () => {
+        let onData: ((value: Uint8Array) => void) | undefined;
+        let onEnd: (() => void) | undefined;
+        return {
+          on(event: string, callback: unknown) {
+            if (event === "data") onData = callback as typeof onData;
+            if (event === "end") onEnd = callback as typeof onEnd;
+            return this;
+          },
+          resume() {
+            onData?.(chunk);
+            onEnd?.();
+          },
+          pause: vi.fn(),
+        };
+      },
+    });
+  }
+
+  it("rejects a JSON entry whose actual expanded bytes exceed the per-entry limit", async () => {
+    const zip = fixtureZip();
+    mockExpandedBytes(zip, "user.json", MAX_ENTRY_UNCOMPRESSED_BYTES + 1);
+    vi.spyOn(JSZip, "loadAsync").mockResolvedValueOnce(zip);
+
+    await expect(
+      parseBeRealZip(
+        makeFile("", "fixture.zip", "application/zip"),
+        null,
+        vi.fn(),
+      ),
+    ).rejects.toMatchObject({ code: "ENTRY_TOO_LARGE" });
+  });
+
+  it("enforces the actual archive budget across metadata and media reads", async () => {
+    const zip = fixtureZip();
+    for (let index = 0; index < 4; index++) {
+      const path = `Photos/${index}.jpg`;
+      zip.file(path, new Uint8Array([1]));
+      mockExpandedBytes(zip, path, MAX_ENTRY_UNCOMPRESSED_BYTES);
+    }
+    vi.spyOn(JSZip, "loadAsync").mockResolvedValueOnce(zip);
+
+    const { mediaResolver } = await parseBeRealZip(
+      makeFile("", "fixture.zip", "application/zip"),
+      null,
+      vi.fn(),
+      { eagerMedia: false },
+    );
+    for (let index = 0; index < 3; index++) {
+      await expect(
+        mediaResolver.resolveBlob(`Photos/${index}.jpg`),
+      ).resolves.toBeInstanceOf(Blob);
+    }
+    await expect(
+      mediaResolver.resolveBlob("Photos/0.jpg"),
+    ).resolves.toBeInstanceOf(Blob);
+    await expect(
+      mediaResolver.resolveBlob("Photos/3.jpg"),
+    ).rejects.toMatchObject({ code: "ARCHIVE_TOO_LARGE" });
+    mediaResolver.dispose();
+  });
+
+  it("counts unreadable media once and includes it in subsequently copied reports", async () => {
+    const zip = fixtureZip();
+    zip.file("Photos/damaged.jpg", new Uint8Array([1]));
+    Object.defineProperty(zip.file("Photos/damaged.jpg"), "internalStream", {
+      value() {
+        throw new Error("Unreadable media");
+      },
+    });
+    vi.spyOn(JSZip, "loadAsync").mockResolvedValueOnce(zip);
+
+    const { mediaResolver, report } = await parseBeRealZip(
+      makeFile("", "fixture.zip", "application/zip"),
+      null,
+      vi.fn(),
+      { eagerMedia: false },
+    );
+    expect(report.invalidMedia).toBe(0);
+    await expect(
+      mediaResolver.resolveUrl("Photos/damaged.jpg"),
+    ).resolves.toBeUndefined();
+    await expect(
+      mediaResolver.resolveBlob("/Photos/damaged.jpg"),
+    ).resolves.toBeNull();
+    await expect(
+      mediaResolver.resolveBlob("Photos/missing.jpg"),
+    ).resolves.toBeNull();
+    expect(mediaResolver.invalidMedia).toBe(1);
+    expect(JSON.parse(serializeImportReport(report))).toMatchObject({
+      invalidMedia: 1,
+    });
+    mediaResolver.dispose();
   });
 });

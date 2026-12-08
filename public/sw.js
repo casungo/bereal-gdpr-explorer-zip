@@ -1,6 +1,8 @@
 const CACHE_NAME = "bereal-shell-v2.2.0";
+const NAVIGATION_PATHS = ["/", "/how-to-export-bereal/"];
 const SHELL_URLS = [
-  "/",
+  ...NAVIGATION_PATHS,
+  "/theme-init.js",
   "/manifest.webmanifest",
   "/favicon.ico",
   "/icon-192.png",
@@ -40,19 +42,21 @@ function isCacheableResponse(response) {
 }
 
 async function navigationResponse(request) {
+  const { pathname } = new URL(request.url);
+  const isShellNavigation = NAVIGATION_PATHS.includes(pathname);
   try {
     const response = await fetch(request);
-    if (
-      new URL(request.url).pathname === "/" &&
-      isCacheableResponse(response)
-    ) {
+    if (isShellNavigation && isCacheableResponse(response)) {
       const cache = await caches.open(CACHE_NAME);
-      await cache.put("/", response.clone());
+      await cache.put(pathname, response.clone());
     }
     return response;
   } catch {
-    if (new URL(request.url).pathname === "/") {
-      return (await caches.match("/")) ?? Response.error();
+    if (isShellNavigation) {
+      return (
+        (await caches.match(pathname, { cacheName: CACHE_NAME })) ??
+        Response.error()
+      );
     }
     return Response.error();
   }

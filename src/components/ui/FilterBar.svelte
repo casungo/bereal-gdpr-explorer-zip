@@ -6,16 +6,19 @@
     ChevronsLeft,
     X,
     Download,
+    Search,
   } from "@lucide/svelte";
 
   export type SortOption = { value: string; label: string };
+
+  type DateRange = { from?: Date; to?: Date };
 
   interface Props {
     sortOptions: SortOption[];
     sort: string;
     onSortChange: (value: string) => void;
-    dateRange?: { from: Date; to?: Date };
-    onDateRangeChange: (range?: { from: Date; to?: Date }) => void;
+    dateRange?: DateRange;
+    onDateRangeChange: (range?: DateRange) => void;
     visibility?: string;
     onVisibilityChange?: (value: string) => void;
     onCollapseAll: () => void;
@@ -24,6 +27,9 @@
     showVisibilityFilter: boolean;
     resultSummary?: string;
     downloadDisabled?: boolean;
+    searchQuery?: string;
+    onSearchChange?: (value: string) => void;
+    searchPlaceholder?: string;
   }
 
   let {
@@ -40,10 +46,12 @@
     showVisibilityFilter,
     resultSummary,
     downloadDisabled = false,
+    searchQuery = "",
+    onSearchChange,
+    searchPlaceholder = "Search",
   }: Props = $props();
 
-  let fromDateInput: HTMLInputElement;
-  let toDateInput: HTMLInputElement;
+  const id = $props.id();
 
   function handleSortChange(e: Event) {
     const target = e.target as HTMLSelectElement;
@@ -56,44 +64,24 @@
     onVisibilityChange(target.value);
   }
 
-  function handleDateFromChange(e: Event) {
-    const target = e.target as HTMLInputElement;
-    if (target.value) {
-      const fromDate = new Date(target.value);
-      onDateRangeChange({
-        from: fromDate,
-        to: dateRange?.to,
-      });
+  function updateDate(bound: keyof DateRange, value: string) {
+    let date: Date | undefined;
+    if (value) {
+      const [year, month, day] = value.split("-").map(Number);
+      date = new Date(year, month - 1, day);
     }
-  }
 
-  function handleDateToChange(e: Event) {
-    const target = e.target as HTMLInputElement;
-    if (target.value && dateRange?.from) {
-      const toDate = new Date(target.value);
-      onDateRangeChange({
-        from: dateRange.from,
-        to: toDate,
-      });
-    }
-  }
-
-  function clearDateRange() {
-    onDateRangeChange(undefined);
-    if (fromDateInput) fromDateInput.value = "";
-    if (toDateInput) toDateInput.value = "";
+    const range = { ...dateRange, [bound]: date };
+    onDateRangeChange(range.from || range.to ? range : undefined);
   }
 
   function formatDateRange() {
-    if (!dateRange?.from) return "Pick a date range";
-
-    if (dateRange.to) {
-      return `${format(dateRange.from, "LLL dd, y")} - ${format(
-        dateRange.to,
-        "LLL dd, y",
-      )}`;
-    }
-    return format(dateRange.from, "LLL dd, y");
+    const from = dateRange?.from && format(dateRange.from, "LLL dd, y");
+    const to = dateRange?.to && format(dateRange.to, "LLL dd, y");
+    if (from && to) return `${from} – ${to}`;
+    if (from) return `From ${from}`;
+    if (to) return `Through ${to}`;
+    return "Pick a date range";
   }
 </script>
 
@@ -131,65 +119,74 @@
         </div>
       {/if}
 
-      <div class="dropdown sm:col-span-2 lg:col-span-1">
-        <div
-          tabindex="0"
-          role="button"
-          class="btn btn-outline btn-sm w-full justify-start"
-        >
+      <details class="dropdown sm:col-span-2 lg:col-span-1">
+        <summary class="btn btn-outline btn-sm w-full justify-start">
           <CalendarIcon class="w-4 h-4 shrink-0" />
           <span class="truncate">{formatDateRange()}</span>
-        </div>
+        </summary>
         <div
-          class="dropdown-content menu bg-base-100 rounded-box z-[1] w-[min(20rem,calc(100vw-2rem))] p-4 shadow-lg border border-base-300"
+          class="dropdown-content menu bg-base-100 rounded-box z-30 w-[min(20rem,calc(100vw-2rem))] p-4 shadow-lg border border-base-300"
         >
           <div class="space-y-3">
             <div class="text-sm font-medium">Select Date Range</div>
             <div class="grid grid-cols-2 gap-3">
               <div class="form-control">
-                <label for="from-date" class="label">
+                <label for="{id}-from-date" class="label">
                   <span class="label-text text-xs">From</span>
                 </label>
                 <input
-                  id="from-date"
-                  bind:this={fromDateInput}
+                  id="{id}-from-date"
                   type="date"
                   class="input input-bordered input-sm"
                   value={dateRange?.from
                     ? format(dateRange.from, "yyyy-MM-dd")
                     : ""}
-                  onchange={handleDateFromChange}
+                  onchange={(event) =>
+                    updateDate("from", event.currentTarget.value)}
                 />
               </div>
               <div class="form-control">
-                <label for="to-date" class="label">
+                <label for="{id}-to-date" class="label">
                   <span class="label-text text-xs">To</span>
                 </label>
                 <input
-                  id="to-date"
-                  bind:this={toDateInput}
+                  id="{id}-to-date"
                   type="date"
                   class="input input-bordered input-sm"
                   value={dateRange?.to
                     ? format(dateRange.to, "yyyy-MM-dd")
                     : ""}
-                  onchange={handleDateToChange}
+                  onchange={(event) =>
+                    updateDate("to", event.currentTarget.value)}
                 />
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </details>
 
       {#if dateRange}
         <button
           class="btn btn-ghost btn-sm btn-circle self-start"
-          onclick={clearDateRange}
+          onclick={() => onDateRangeChange(undefined)}
           title="Clear date range"
           aria-label="Clear date range"
         >
           <X class="w-4 h-4" />
         </button>
+      {/if}
+
+      {#if onSearchChange}
+        <label class="input input-sm w-full sm:col-span-2 lg:col-span-3">
+          <Search class="size-4 shrink-0" />
+          <input
+            type="search"
+            aria-label={searchPlaceholder}
+            placeholder={searchPlaceholder}
+            value={searchQuery}
+            oninput={(event) => onSearchChange?.(event.currentTarget.value)}
+          />
+        </label>
       {/if}
 
       {#if resultSummary}

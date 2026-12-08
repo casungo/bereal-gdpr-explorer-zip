@@ -9,7 +9,12 @@
   } from "@lucide/svelte";
   import type { Post, Memory, MediaMap } from "@/lib/types";
   import { downloadableVideoCount, downloadPosts } from "@/lib/download";
-  import type { DownloadSelection } from "@/lib/download";
+  import type {
+    DownloadOptions,
+    DownloadProgress,
+    DownloadSelection,
+    PipPosition,
+  } from "@/lib/download";
 
   type DownloadPreset = "complete" | "custom";
   type SelectionKey = keyof DownloadSelection;
@@ -42,7 +47,17 @@
   let isDownloading = $state(false);
   let downloadStarted = $state(false);
   let validationError = $state("");
-  let dialogRef: HTMLDialogElement;
+  let dialogRef = $state<HTMLDialogElement>();
+  let controller: AbortController | undefined;
+  let isCancelling = $state(false);
+  let progress = $state<DownloadProgress>();
+  let downloadError = $state("");
+  let pipPosition = $state<PipPosition>("top-left");
+  let swapCameras = $state(false);
+  let flatLayout = $state(false);
+  const titleId = $props.id();
+
+  $effect(() => () => controller?.abort());
 
   const videoCount = $derived(downloadableVideoCount(posts, mediaMap));
   const hasVideoDownloads = $derived(videoCount > 0);
@@ -67,18 +82,29 @@
   $effect(() => {
     if (!dialogRef) return;
 
-    if (isOpen) {
-      isDownloading = false;
+    if (isOpen && !dialogRef.open) {
       downloadStarted = false;
       validationError = "";
+      downloadError = "";
       dialogRef.showModal();
-    } else {
+    } else if (!isOpen && dialogRef.open) {
+      controller?.abort();
       dialogRef.close();
     }
   });
 
   function handleClose() {
-    onOpenChange(false);
+    if (!isDownloading) onOpenChange(false);
+  }
+
+  function handleCancel(event: Event) {
+    event.preventDefault();
+    handleClose();
+  }
+
+  function cancelDownload() {
+    isCancelling = true;
+    controller?.abort();
   }
 
   function hasSelectedMedia(selection: DownloadSelection): boolean {
@@ -112,6 +138,8 @@
   }
 
   async function handleDownload() {
+    if (isDownloading) return;
+
     if (!canDownload) {
       validationError = "Choose at least one export item.";
       return;
@@ -128,35 +156,66 @@
       return;
     }
 
+    const downloadController = new AbortController();
+    controller = downloadController;
     isDownloading = true;
+    isCancelling = false;
     validationError = "";
+    downloadError = "";
+    progress = undefined;
+    const options: DownloadOptions = {
+      pipPosition,
+      swapCameras,
+      flatLayout,
+      signal: downloadController.signal,
+      onProgress: (next) => (progress = next),
+    };
+
     try {
-      await downloadPosts(posts, mediaMap, activeSelection, defaultZipName);
+      await downloadPosts(
+        posts,
+        mediaMap,
+        activeSelection,
+        defaultZipName,
+        options,
+      );
       downloadStarted = true;
     } catch (error) {
-      alert(
-        `Download failed: ${
-          error instanceof Error ? error.message : "Unknown error"
-        }`,
-      );
+      if (
+        !downloadController.signal.aborted &&
+        !(error instanceof Error && error.name === "AbortError")
+      ) {
+        downloadError =
+          error instanceof Error
+            ? error.message
+            : "The export could not be created.";
+      }
     } finally {
+      controller = undefined;
       isDownloading = false;
-    }
-  }
-
-  function handleBackdropClick(e: MouseEvent) {
-    if (e.target === dialogRef && !isDownloading) {
-      handleClose();
+      isCancelling = false;
     }
   }
 </script>
 
-<dialog bind:this={dialogRef} class="modal" onclick={handleBackdropClick}>
+<dialog
+  bind:this={dialogRef}
+  class="modal"
+  aria-labelledby={titleId}
+  oncancel={handleCancel}
+  onclose={() => {
+    if (isOpen && !dialogRef?.open) handleClose();
+  }}
+>
   <div class="modal-box max-w-[430px] rounded-xl p-6 shadow-2xl">
     {#if downloadStarted}
       <div class="flex items-start justify-between gap-4">
-        <h3 class="text-xl font-bold">Download</h3>
-        <button class="btn btn-ghost btn-sm btn-circle" onclick={handleClose}>
+        <h2 id={titleId} class="text-xl font-bold">Download</h2>
+        <button
+          class="btn btn-ghost btn-sm btn-circle"
+          aria-label="Close download dialog"
+          onclick={handleClose}
+        >
           <X class="h-4 w-4" />
         </button>
       </div>
@@ -171,7 +230,7 @@
         </div>
         <h4 class="text-xl font-bold">Download started</h4>
         <p class="mt-2 max-w-64 text-sm opacity-70">
-          Your export is being prepared by the browser.
+          Check your browser’s downloads for the export.
         </p>
         <a
           class="btn btn-link mt-4 h-auto min-h-0 px-0 text-sm"
@@ -194,7 +253,7 @@
     {:else}
       <div class="mb-5 flex items-start justify-between gap-4">
         <div>
-          <h3 class="text-xl font-bold">Download</h3>
+          <h2 id={titleId} class="text-xl font-bold">Download</h2>
           <p class="mt-1 text-sm opacity-70">
             {posts.length}
             {selectedItemLabel} selected ·
@@ -206,6 +265,7 @@
         </div>
         <button
           class="btn btn-ghost btn-sm btn-circle"
+          aria-label="Close download dialog"
           disabled={isDownloading}
           onclick={handleClose}
         >
@@ -214,58 +274,58 @@
       </div>
 
       <div class="space-y-3">
-        <button
-          class="w-full rounded-lg border p-4 text-left transition-all {preset ===
+        <label
+          class="block w-full cursor-pointer rounded-lg border p-4 text-left transition-all {preset ===
           'complete'
             ? 'border-primary bg-primary/10 shadow-sm'
             : 'border-base-300 bg-base-100 opacity-50 saturate-50 hover:opacity-85 hover:saturate-100'}"
-          disabled={isDownloading}
-          onclick={selectComplete}
         >
-          <div class="flex items-start gap-3">
+          <span class="flex items-start gap-3">
             <input
               type="radio"
               checked={preset === "complete"}
               class="radio radio-primary radio-sm mt-1"
+              name="{titleId}-preset"
               aria-label="Complete archive"
-              readonly
+              disabled={isDownloading}
+              onchange={selectComplete}
             />
             <Archive class="mt-0.5 h-6 w-6 text-primary" />
-            <div>
-              <div class="font-semibold">Complete archive</div>
-              <p class="text-xs leading-relaxed opacity-70">
+            <span>
+              <span class="block font-semibold">Complete archive</span>
+              <span class="block text-xs leading-relaxed opacity-70">
                 Primary, secondary, merged JPEG, metadata, and videos when
                 available.
-              </p>
-            </div>
-          </div>
-        </button>
+              </span>
+            </span>
+          </span>
+        </label>
 
         <section
           class="rounded-lg border p-4 transition-all {preset === 'custom'
             ? 'border-primary bg-primary/10 shadow-sm'
             : 'border-base-300 bg-base-100 opacity-50 saturate-50'}"
         >
-          <button
-            class="mb-4 flex w-full items-start gap-3 text-left"
-            disabled={isDownloading}
-            onclick={selectCustom}
+          <label
+            class="mb-4 flex w-full cursor-pointer items-start gap-3 text-left"
           >
             <input
               type="radio"
               checked={preset === "custom"}
               class="radio radio-primary radio-sm mt-1"
+              name="{titleId}-preset"
               aria-label="Custom export"
-              readonly
+              disabled={isDownloading}
+              onchange={selectCustom}
             />
             <SlidersHorizontal class="mt-0.5 h-6 w-6" />
-            <div>
-              <div class="font-semibold">Custom export</div>
-              <p class="text-xs leading-relaxed opacity-70">
+            <span>
+              <span class="block font-semibold">Custom export</span>
+              <span class="block text-xs leading-relaxed opacity-70">
                 Choose exactly what goes in the ZIP.
-              </p>
-            </div>
-          </button>
+              </span>
+            </span>
+          </label>
 
           <div class="grid grid-cols-2 gap-x-8 gap-y-3">
             <label class="flex cursor-pointer items-center gap-2 text-sm">
@@ -334,13 +394,83 @@
         </section>
       </div>
 
-      <div class="modal-action mt-7">
+      <details class="mt-4 rounded-lg border border-base-300 p-3">
+        <summary class="cursor-pointer text-sm font-medium"
+          >Export options</summary
+        >
+        <fieldset class="mt-3 space-y-3" disabled={isDownloading}>
+          <label
+            class="flex flex-wrap items-center justify-between gap-2 text-sm"
+          >
+            PiP corner
+            <select class="select select-sm w-auto" bind:value={pipPosition}>
+              <option value="top-left">Top left</option>
+              <option value="top-right">Top right</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="bottom-right">Bottom right</option>
+            </select>
+          </label>
+          <label class="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="checkbox checkbox-primary checkbox-sm"
+              bind:checked={swapCameras}
+            />
+            Swap cameras in merged JPEG
+          </label>
+          <label class="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="checkbox checkbox-primary checkbox-sm"
+              bind:checked={flatLayout}
+            />
+            Gallery-ready flat folder (Apple/Google Photos)
+          </label>
+        </fieldset>
+      </details>
+
+      {#if downloadError}
+        <div class="alert alert-error mt-4" role="alert">
+          Download failed. {downloadError}
+        </div>
+      {/if}
+
+      {#if isDownloading}
+        <div class="mt-4 space-y-1">
+          <div class="flex justify-between gap-2 text-sm">
+            <span role="status">
+              {isCancelling
+                ? "Cancelling…"
+                : progress?.phase === "compressing"
+                  ? "Compressing ZIP"
+                  : "Preparing export"}
+            </span>
+            {#if progress && progress.total > 0}
+              <span class="tabular-nums"
+                >{Math.floor(progress.completed)} / {progress.total}</span
+              >
+            {/if}
+          </div>
+          <progress
+            class="progress progress-primary w-full"
+            aria-label="Export progress"
+            max={progress?.total || 1}
+            value={progress?.total ? progress.completed : undefined}
+          ></progress>
+        </div>
+      {/if}
+
+      <div class="modal-action mt-5">
         <button
           class="btn btn-ghost"
-          disabled={isDownloading}
-          onclick={handleClose}
+          disabled={isCancelling}
+          onclick={isDownloading ? cancelDownload : handleClose}
         >
-          Cancel
+          {isCancelling
+            ? "Cancelling…"
+            : isDownloading
+              ? "Cancel export"
+              : "Cancel"}
         </button>
         <button
           class="btn btn-primary min-w-32"
@@ -349,7 +479,7 @@
         >
           {#if isDownloading}
             <Loader2 class="mr-2 h-4 w-4 animate-spin" />
-            Preparing ZIP...
+            Exporting…
           {:else}
             Download
           {/if}
@@ -357,6 +487,13 @@
       </div>
     {/if}
   </div>
+  <form method="dialog" class="modal-backdrop" onsubmit={handleCancel}>
+    <button
+      aria-label="Close download dialog"
+      disabled={isDownloading}
+      tabindex="-1">Close</button
+    >
+  </form>
 </dialog>
 
 <style>

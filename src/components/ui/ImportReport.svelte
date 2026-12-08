@@ -1,8 +1,15 @@
 <script lang="ts">
+  import { X } from "@lucide/svelte";
   import type { ImportCompatibilityReport } from "@/lib/types";
   import { serializeImportReport } from "@/lib/import-report";
 
-  let { report }: { report: ImportCompatibilityReport } = $props();
+  let {
+    report,
+    onDismiss,
+  }: {
+    report: ImportCompatibilityReport;
+    onDismiss?: () => void;
+  } = $props();
   let copyState = $state("");
 
   const recognized = $derived(
@@ -39,6 +46,16 @@
         <button class="btn btn-outline btn-sm" onclick={copyReport}>
           Copy report
         </button>
+        {#if onDismiss}
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm btn-circle"
+            aria-label="Dismiss import report"
+            onclick={onDismiss}
+          >
+            <X class="size-4" />
+          </button>
+        {/if}
       </div>
     </div>
 

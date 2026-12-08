@@ -1,21 +1,18 @@
 <script lang="ts">
+  import SortableHeader from "@/components/ui/SortableHeader.svelte";
   import type { Friend, FriendRequest } from "@/lib/types";
   import { createSortableData } from "@/lib/sortable.svelte.ts";
   import { exportToCsv } from "@/lib/export";
   import { format, isValid } from "date-fns";
-  import {
-    ArrowUpDown,
-    Download,
-    Search,
-    UserRound,
-    UserRoundPlus,
-  } from "@lucide/svelte";
+  import { Download, Search, UserRound, UserRoundPlus } from "@lucide/svelte";
   import EmptyState from "@/components/ui/EmptyState.svelte";
 
-  let { friends = [], requests = [] } = $props<{
+  interface Props {
     friends?: Friend[];
     requests?: FriendRequest[];
-  }>();
+  }
+
+  let { friends = [], requests = [] }: Props = $props();
 
   let activeTab = $state("friends");
   let searchQuery = $state("");
@@ -46,12 +43,10 @@
   );
 
   const friendsSortable = createSortableData<Friend>(() => filteredFriends);
-  const friendsSortConfig = $derived(friendsSortable.sortConfig);
 
   const requestsSortable = createSortableData<FriendRequest>(
     () => filteredRequests,
   );
-  const requestsSortConfig = $derived(requestsSortable.sortConfig);
 
   function handleFriendsExport() {
     const dataToExport = friendsSortable.sortedItems.map((friend) => ({
@@ -76,19 +71,6 @@
         : "Invalid Date",
     }));
     exportToCsv(dataToExport, "friend_requests.csv");
-  }
-
-  function getSortIndicator(
-    key: string,
-    currentConfig: {
-      key: string;
-      direction: string;
-    } | null,
-  ) {
-    if (!currentConfig || currentConfig.key !== key) {
-      return "opacity-50";
-    }
-    return currentConfig.direction === "ascending" ? "" : "rotate-180";
   }
 </script>
 
@@ -147,49 +129,23 @@
             <table class="table table-zebra w-full">
               <thead>
                 <tr>
-                  <th>
-                    <button
-                      class="btn btn-ghost btn-sm p-0 font-bold"
-                      onclick={() => friendsSortable.requestSort("username")}
-                    >
-                      Username
-                      <ArrowUpDown
-                        class="w-4 h-4 {getSortIndicator(
-                          'username',
-                          friendsSortConfig,
-                        )}"
-                      />
-                    </button>
-                  </th>
-                  <th>
-                    <button
-                      class="btn btn-ghost btn-sm p-0 font-bold"
-                      onclick={() => friendsSortable.requestSort("fullname")}
-                    >
-                      Full Name
-                      <ArrowUpDown
-                        class="w-4 h-4 {getSortIndicator(
-                          'fullname',
-                          friendsSortConfig,
-                        )}"
-                      />
-                    </button>
-                  </th>
-                  <th>
-                    <button
-                      class="btn btn-ghost btn-sm p-0 font-bold"
-                      onclick={() =>
-                        friendsSortable.requestSort("friendshipDate")}
-                    >
-                      Friends Since
-                      <ArrowUpDown
-                        class="w-4 h-4 {getSortIndicator(
-                          'friendshipDate',
-                          friendsSortConfig,
-                        )}"
-                      />
-                    </button>
-                  </th>
+                  <SortableHeader
+                    label="Username"
+                    direction={friendsSortable.getSortDirection("username")}
+                    onSort={() => friendsSortable.requestSort("username")}
+                  />
+                  <SortableHeader
+                    label="Full Name"
+                    direction={friendsSortable.getSortDirection("fullname")}
+                    onSort={() => friendsSortable.requestSort("fullname")}
+                  />
+                  <SortableHeader
+                    label="Friends Since"
+                    direction={friendsSortable.getSortDirection(
+                      "friendshipDate",
+                    )}
+                    onSort={() => friendsSortable.requestSort("friendshipDate")}
+                  />
                 </tr>
               </thead>
               <tbody>
@@ -272,62 +228,26 @@
             <table class="table table-zebra w-full">
               <thead>
                 <tr>
-                  <th>
-                    <button
-                      class="btn btn-ghost btn-sm p-0 font-bold"
-                      onclick={() => requestsSortable.requestSort("fromUserId")}
-                    >
-                      ID
-                      <ArrowUpDown
-                        class="w-4 h-4 {getSortIndicator(
-                          'fromUserId',
-                          requestsSortConfig,
-                        )}"
-                      />
-                    </button>
-                  </th>
-                  <th>
-                    <button
-                      class="btn btn-ghost btn-sm p-0 font-bold"
-                      onclick={() => requestsSortable.requestSort("status")}
-                    >
-                      Status
-                      <ArrowUpDown
-                        class="w-4 h-4 {getSortIndicator(
-                          'status',
-                          requestsSortConfig,
-                        )}"
-                      />
-                    </button>
-                  </th>
-                  <th>
-                    <button
-                      class="btn btn-ghost btn-sm p-0 font-bold"
-                      onclick={() => requestsSortable.requestSort("createdAt")}
-                    >
-                      Created At
-                      <ArrowUpDown
-                        class="w-4 h-4 {getSortIndicator(
-                          'createdAt',
-                          requestsSortConfig,
-                        )}"
-                      />
-                    </button>
-                  </th>
-                  <th>
-                    <button
-                      class="btn btn-ghost btn-sm p-0 font-bold"
-                      onclick={() => requestsSortable.requestSort("updatedAt")}
-                    >
-                      Updated At
-                      <ArrowUpDown
-                        class="w-4 h-4 {getSortIndicator(
-                          'updatedAt',
-                          requestsSortConfig,
-                        )}"
-                      />
-                    </button>
-                  </th>
+                  <SortableHeader
+                    label="ID"
+                    direction={requestsSortable.getSortDirection("fromUserId")}
+                    onSort={() => requestsSortable.requestSort("fromUserId")}
+                  />
+                  <SortableHeader
+                    label="Status"
+                    direction={requestsSortable.getSortDirection("status")}
+                    onSort={() => requestsSortable.requestSort("status")}
+                  />
+                  <SortableHeader
+                    label="Created At"
+                    direction={requestsSortable.getSortDirection("createdAt")}
+                    onSort={() => requestsSortable.requestSort("createdAt")}
+                  />
+                  <SortableHeader
+                    label="Updated At"
+                    direction={requestsSortable.getSortDirection("updatedAt")}
+                    onSort={() => requestsSortable.requestSort("updatedAt")}
+                  />
                 </tr>
               </thead>
               <tbody>
@@ -346,9 +266,9 @@
                     >
                     <td>
                       <span
-                        class="badge badge-{req.status === 'pending'
-                          ? 'secondary'
-                          : 'primary'}"
+                        class="badge {req.status === 'pending'
+                          ? 'badge-secondary'
+                          : 'badge-primary'}"
                       >
                         {req.status}
                       </span>
@@ -377,9 +297,9 @@
                     </p>
                   </div>
                   <span
-                    class="badge badge-{req.status === 'pending'
-                      ? 'secondary'
-                      : 'primary'} shrink-0"
+                    class="badge {req.status === 'pending'
+                      ? 'badge-secondary'
+                      : 'badge-primary'} shrink-0"
                   >
                     {req.status}
                   </span>

@@ -4,21 +4,15 @@
   import { appStore } from "@/lib/stores/app";
 
   const { data, media, report } = appStore;
-
-  let showDashboard = $state(false);
-
-  $effect(() => {
-    showDashboard = $data !== null && $media !== null;
-  });
-
-  function resetData() {
-    appStore.resetData();
-    showDashboard = false;
-  }
 </script>
 
-{#if showDashboard && $data && $media}
-  <Dashboard data={$data} media={$media} report={$report} {resetData} />
+{#if $data && $media}
+  <Dashboard
+    data={$data}
+    media={$media}
+    report={$report}
+    resetData={appStore.resetData}
+  />
 {:else}
   <DataLoader />
 {/if}

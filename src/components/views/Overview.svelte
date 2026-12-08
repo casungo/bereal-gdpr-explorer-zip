@@ -20,24 +20,88 @@
     Realmoji,
   } from "@/lib/types";
 
-  let { data, media, onBrowseMemories } = $props<{
+  let {
+    data,
+    media,
+    onBrowseMemories,
+  }: {
     data: BeRealData;
     media: MediaMap;
     onBrowseMemories: () => void;
-  }>();
+  } = $props();
 
   const posts = $derived(data.posts ?? []);
   const memories = $derived(data.memories ?? []);
   const friends = $derived(data.friends ?? []);
   const realmojis = $derived(data.realmojis ?? []);
-  const allPosts: (Post | Memory)[] = $derived([...posts, ...memories]);
+  function captureDate(post: Post | Memory): Date {
+    return new Date(
+      post.takenAt ?? ("takenTime" in post ? post.takenTime : ""),
+    );
+  }
+
+  function mergeMoment(
+    first: Post | Memory,
+    second: Post | Memory,
+  ): Post | Memory {
+    const [preferred, other] =
+      "takenTime" in second ? [second, first] : [first, second];
+    return {
+      ...other,
+      ...preferred,
+      id: preferred.id || other.id,
+      takenAt:
+        "takenTime" in preferred
+          ? (preferred.takenAt ?? preferred.takenTime)
+          : preferred.takenAt,
+      primary: preferred.primary?.path ? preferred.primary : other.primary,
+      secondary: preferred.secondary?.path
+        ? preferred.secondary
+        : other.secondary,
+      btsMedia: preferred.btsMedia?.path ? preferred.btsMedia : other.btsMedia,
+      caption: preferred.caption ?? other.caption,
+      location: preferred.location ?? other.location,
+      lateInSeconds: preferred.lateInSeconds ?? other.lateInSeconds,
+    };
+  }
+
+  const allPosts = $derived.by(() => {
+    type Moment = { post: Post | Memory; keys: Set<string> };
+    const moments = new Set<Moment>();
+    const byKey = new Map<string, Moment>();
+
+    for (const post of [...posts, ...memories]) {
+      const keys = [];
+      if (post.id) keys.push(`id:${post.id}`);
+      const timestamp = captureDate(post).getTime();
+      const path =
+        post.primary?.path ||
+        ("frontImage" in post ? post.frontImage.path : "");
+      if (Number.isFinite(timestamp) && path) {
+        keys.push(`capture:${timestamp}:${path}`);
+      }
+
+      const matches = new Set<Moment>();
+      for (const key of keys) {
+        const match = byKey.get(key);
+        if (match) matches.add(match);
+      }
+      const moment: Moment = { post, keys: new Set(keys) };
+      for (const match of matches) {
+        moment.post = mergeMoment(match.post, moment.post);
+        for (const key of match.keys) moment.keys.add(key);
+        moments.delete(match);
+      }
+      for (const key of moment.keys) byKey.set(key, moment);
+      moments.add(moment);
+    }
+    return [...moments].map((moment) => moment.post);
+  });
   let downloadDialogOpen = $state(false);
 
   const archiveDates = $derived(
     allPosts
-      .map(
-        (item) => new Date("takenAt" in item ? item.takenAt : item.takenTime),
-      )
+      .map(captureDate)
       .filter((date) => !Number.isNaN(date.getTime()))
       .sort((a, b) => a.getTime() - b.getTime()),
   );
@@ -52,46 +116,43 @@
           )}`,
   );
 
-  const postsByMonth = $derived.by(() =>
-    allPosts.reduce(
-      (acc: Record<string, number>, post: Post | Memory) => {
-        const takenAt = "takenAt" in post ? post.takenAt : post.takenTime;
-        const month = format(new Date(takenAt || ""), "yyyy-MM");
-        acc[month] = (acc[month] || 0) + 1;
-        return acc;
-      },
-      {} as Record<string, number>,
+  const postsByMonth = $derived.by(() => {
+    const counts: Record<string, number> = {};
+    for (const date of archiveDates) {
+      const month = format(date, "yyyy-MM");
+      counts[month] = (counts[month] ?? 0) + 1;
+    }
+    return counts;
+  });
+
+  const frequencyChartData = $derived(
+    Object.entries(postsByMonth)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([month, count]) => {
+        const [year, monthNumber] = month.split("-").map(Number);
+        return {
+          name: format(new Date(year, monthNumber - 1, 1), "MMM yy"),
+          posts: count,
+        };
+      }),
+  );
+
+  const LATE_THRESHOLD_SECONDS = 5 * 60;
+  const timedPosts = $derived(
+    allPosts.filter(
+      (post) => "isLate" in post || typeof post.lateInSeconds === "number",
     ),
   );
-
-  interface FrequencyChartData {
-    name: string;
-    posts: number;
-  }
-
-  const frequencyChartData: FrequencyChartData[] = $derived(
-    Object.entries(postsByMonth)
-      .map(([month, count]) => ({
-        name: format(new Date(month), "MMM yy"),
-        posts: count as number,
-      }))
-      .sort((a, b) => new Date(a.name).getTime() - new Date(b.name).getTime()),
-  );
-
-  const LATE_THRESHOLD_SECONDS = 5 * 60; // 5 minutes
   const latePosts = $derived(
-    allPosts.filter((p: Post | Memory) => {
-      if ("lateInSeconds" in p) {
-        return (p.lateInSeconds || 0) > LATE_THRESHOLD_SECONDS;
-      } else if ("isLate" in p) {
-        return p.isLate;
-      }
-      return false;
-    }).length,
+    timedPosts.filter((post) =>
+      "isLate" in post
+        ? post.isLate
+        : (post.lateInSeconds ?? 0) > LATE_THRESHOLD_SECONDS,
+    ).length,
   );
-  const onTimePosts = $derived(allPosts.length - latePosts);
+  const onTimePosts = $derived(timedPosts.length - latePosts);
   const onTimePercentage = $derived(
-    allPosts.length > 0 ? Math.round((onTimePosts / allPosts.length) * 100) : 0,
+    timedPosts.length ? Math.round((onTimePosts / timedPosts.length) * 100) : 0,
   );
 
   const postsWithRetakes = $derived(
@@ -241,7 +302,7 @@
         </div>
         <div class="stat-title">On-Time Posts</div>
         <div class="stat-value text-success">
-          {onTimePercentage}%
+          {timedPosts.length ? `${onTimePercentage}%` : "N/A"}
         </div>
         <div class="stat-desc">
           Posted within
@@ -344,7 +405,7 @@
           Posts made within vs after the notification timeframe
         </p>
 
-        {#if allPosts.length > 0}
+        {#if timedPosts.length > 0}
           <div class="flex items-center justify-center">
             <div class="relative h-48 w-48">
               <div
@@ -381,7 +442,7 @@
           <EmptyState
             icon={CheckCircle}
             title="No timing data"
-            description="Timing insights need posts or memories with capture timestamps."
+            description="Timing insights appear when the export includes posting delays or late flags."
           />
         {/if}
       </div>
@@ -519,9 +580,3 @@
   defaultZipName="bereal-complete-archive"
   itemName="memory"
 />
-
-<style>
-  .rotate-45 {
-    transform: rotate(45deg);
-  }
-</style>

@@ -35,15 +35,8 @@ function countBy(values: string[]): AnalyticsCount[] {
     .sort((a, b) => b.count - a.count || (a.label < b.label ? -1 : 1));
 }
 
-function dateParts(date: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
+function dateParts(date: Date, formatter: Intl.DateTimeFormat) {
+  const parts = formatter.formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((candidate) => candidate.type === type)?.value ?? "00";
   return {
@@ -62,9 +55,17 @@ export function aggregateAnalytics(
   });
   const hourlyCounts = Array.from({ length: 24 }, () => 0);
   const activeDays = new Set<string>();
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
 
   for (const { date } of valid) {
-    const parts = dateParts(date, timeZone);
+    const parts = dateParts(date, formatter);
     activeDays.add(parts.day);
     hourlyCounts[parts.hour]++;
   }
