@@ -10,6 +10,9 @@ export default defineConfig({
 
   vite: {
     plugins: [tailwindcss()],
+    resolve: {
+      noExternal: ["@lucide/svelte"],
+    },
     build: {
       target: "es2020",
       minify: "esbuild",
