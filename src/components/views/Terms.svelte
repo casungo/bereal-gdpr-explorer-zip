@@ -89,9 +89,9 @@
           <tbody>
             {#each termsSortable.sortedItems as term}
               <tr>
-                <td class="font-medium capitalize"
-                  >{term.code.replace(/_/g, " ")}</td
-                >
+                <td class="font-medium capitalize">
+                  {term.code.replace(/_/g, " ")}
+                </td>
                 <td>
                   <div class="badge {getBadgeClass(term.status)}">
                     {term.status.toLowerCase()}
@@ -115,9 +115,9 @@
               <h3 class="font-semibold capitalize">
                 {term.code.replace(/_/g, " ")}
               </h3>
-              <span class="badge {getBadgeClass(term.status)}"
-                >{term.status.toLowerCase()}</span
-              >
+              <span class="badge {getBadgeClass(term.status)}">
+                {term.status.toLowerCase()}
+              </span>
             </div>
             <p>{displayDate(term)}</p>
             {@render policyLink(term)}

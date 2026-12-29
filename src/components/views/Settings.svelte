@@ -43,9 +43,9 @@
             <div
               class="flex items-center justify-between p-3 rounded-lg bg-base-200/50"
             >
-              <label for={key} class="capitalize cursor-pointer"
-                >{key.replace(/_/g, " ")}</label
-              >
+              <label for={key} class="capitalize cursor-pointer">
+                {key.replace(/_/g, " ")}
+              </label>
               <input
                 type="checkbox"
                 id={key}
@@ -164,9 +164,9 @@
   {:else if privacyMode}
     Hidden in privacy mode
   {:else if compact && token.length > 20}
-    <span class="tooltip tooltip-left font-mono" data-tip={token}
-      >{token.slice(0, 20)}…</span
-    >
+    <span class="tooltip tooltip-left font-mono" data-tip={token}>
+      {token.slice(0, 20)}…
+    </span>
   {:else}
     <span class="font-mono">{token}</span>
   {/if}

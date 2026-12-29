@@ -296,14 +296,16 @@
               class="menu dropdown-content z-10 mt-2 w-36 rounded-box border border-base-300 bg-base-100 p-1 shadow"
             >
               <li>
-                <button onclick={() => exportChat(selectedConversation, "txt")}
-                  >Text (.txt)</button
-                >
+                <button onclick={() => exportChat(selectedConversation, "txt")}>
+                  Text (.txt)
+                </button>
               </li>
               <li>
-                <button onclick={() => exportChat(selectedConversation, "json")}
-                  >JSON (.json)</button
+                <button
+                  onclick={() => exportChat(selectedConversation, "json")}
                 >
+                  JSON (.json)
+                </button>
               </li>
             </ul>
           </details>

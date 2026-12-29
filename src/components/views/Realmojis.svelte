@@ -153,9 +153,9 @@
             {/if}
             <div class="flex flex-wrap items-center gap-x-2 px-3 py-2">
               <span class="text-xl">{realmoji.emoji}</span>
-              <span class="text-sm text-base-content/70"
-                >{displayDate(realmoji)}</span
-              >
+              <span class="text-sm text-base-content/70">
+                {displayDate(realmoji)}
+              </span>
             </div>
           </article>
         {/each}

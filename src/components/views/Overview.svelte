@@ -464,10 +464,10 @@
               <div>
                 <div class="flex justify-between mb-1">
                   <span class="text-sm font-medium">{visibility}</span>
-                  <span class="text-sm"
-                    >{count as number}
-                    ({percentage}%)</span
-                  >
+                  <span class="text-sm">
+                    {count as number}
+                    ({percentage}%)
+                  </span>
                 </div>
                 <div class="w-full bg-base-300 rounded-full h-2">
                   <div
@@ -504,10 +504,10 @@
                   <span class="text-2xl w-8">{realmoji.name}</span>
                   <div class="flex-1">
                     <div class="flex justify-between mb-1">
-                      <span class="text-sm font-medium"
-                        >{realmoji.value}
-                        uses</span
-                      >
+                      <span class="text-sm font-medium">
+                        {realmoji.value}
+                        uses
+                      </span>
                       <span class="text-sm">{percentage}%</span>
                     </div>
                     <div class="w-full bg-base-300 rounded-full h-2">

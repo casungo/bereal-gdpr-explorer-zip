@@ -395,9 +395,9 @@
       </div>
 
       <details class="mt-4 rounded-lg border border-base-300 p-3">
-        <summary class="cursor-pointer text-sm font-medium"
-          >Export options</summary
-        >
+        <summary class="cursor-pointer text-sm font-medium">
+          Export options
+        </summary>
         <fieldset class="mt-3 space-y-3" disabled={isDownloading}>
           <label
             class="flex flex-wrap items-center justify-between gap-2 text-sm"
@@ -446,9 +446,9 @@
                   : "Preparing export"}
             </span>
             {#if progress && progress.total > 0}
-              <span class="tabular-nums"
-                >{Math.floor(progress.completed)} / {progress.total}</span
-              >
+              <span class="tabular-nums">
+                {Math.floor(progress.completed)} / {progress.total}
+              </span>
             {/if}
           </div>
           <progress
@@ -491,8 +491,10 @@
     <button
       aria-label="Close download dialog"
       disabled={isDownloading}
-      tabindex="-1">Close</button
+      tabindex="-1"
     >
+      Close
+    </button>
   </form>
 </dialog>
 

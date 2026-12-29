@@ -334,9 +334,9 @@
         </span>
       {/if}
       {#if entry.videoSrc}
-        <span class="badge badge-sm badge-soft"
-          ><Video class="size-3" /> Video</span
-        >
+        <span class="badge badge-sm badge-soft">
+          <Video class="size-3" /> Video
+        </span>
       {/if}
       {#if isPosts && item.isMemory}
         <span class="badge badge-sm badge-soft">Memory</span>
@@ -390,9 +390,9 @@
       <ul class="mt-2 space-y-2">
         {#each matchingComments as comment}
           <li class="wrap-anywhere">
-            {#if comment.author?.username}<strong
-                >{comment.author.username}</strong
-              >{/if}
+            {#if comment.author?.username}<strong>
+                {comment.author.username}
+              </strong>{/if}
             <p class="whitespace-pre-wrap">{comment.text}</p>
           </li>
         {/each}
@@ -526,9 +526,9 @@
                   : ''}"
               />
               <span class="text-base font-semibold">{monthLabel}</span>
-              <span class="text-sm font-normal text-base-content/70"
-                >({month.entries.length})</span
-              >
+              <span class="text-sm font-normal text-base-content/70">
+                ({month.entries.length})
+              </span>
             </button>
           </h3>
           <button
@@ -568,9 +568,9 @@
                     >
                       <div>
                         <h4 class="text-sm font-semibold">
-                          <time datetime={entry.date.toISOString()}
-                            >{format(entry.date, "MMMM d, yyyy")}</time
-                          >
+                          <time datetime={entry.date.toISOString()}>
+                            {format(entry.date, "MMMM d, yyyy")}
+                          </time>
                         </h4>
                         <p class="text-xs text-base-content/70">
                           {formatDistanceToNow(entry.date, { addSuffix: true })}

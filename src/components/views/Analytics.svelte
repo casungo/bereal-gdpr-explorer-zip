@@ -264,14 +264,15 @@
               <tbody>
                 {#each pageEvents as event}
                   <tr>
-                    <td class="font-medium wrap-anywhere">{event.event_type}</td
-                    >
+                    <td class="font-medium wrap-anywhere">
+                      {event.event_type}
+                    </td>
                     <td>{displayTime(event.event_time)}</td>
-                    <td
-                      >{displayValue(event.device_type)} ({displayValue(
+                    <td>
+                      {displayValue(event.device_type)} ({displayValue(
                         event.platform,
-                      )})</td
-                    >
+                      )})
+                    </td>
                     <td>{@render location(event)}</td>
                   </tr>
                 {/each}
@@ -325,23 +326,31 @@
             <button
               class="btn btn-outline btn-sm join-item"
               onclick={() => (page = 1)}
-              disabled={currentPage === 1}>First</button
+              disabled={currentPage === 1}
             >
+              First
+            </button>
             <button
               class="btn btn-outline btn-sm join-item"
               onclick={() => (page = currentPage - 1)}
-              disabled={currentPage === 1}>Prev</button
+              disabled={currentPage === 1}
             >
+              Prev
+            </button>
             <button
               class="btn btn-outline btn-sm join-item"
               onclick={() => (page = currentPage + 1)}
-              disabled={currentPage === pageCount}>Next</button
+              disabled={currentPage === pageCount}
             >
+              Next
+            </button>
             <button
               class="btn btn-outline btn-sm join-item"
               onclick={() => (page = pageCount)}
-              disabled={currentPage === pageCount}>Last</button
+              disabled={currentPage === pageCount}
             >
+              Last
+            </button>
           </nav>
         </div>
       </div>
@@ -352,8 +361,9 @@
 {#snippet location(event: AnalyticsEvent)}
   {displayLocation(event)}
   {#if !privacyMode && event.ip_address}
-    <span class="block text-xs text-base-content/70">IP {event.ip_address}</span
-    >
+    <span class="block text-xs text-base-content/70">
+      IP {event.ip_address}
+    </span>
   {/if}
 {/snippet}
 
