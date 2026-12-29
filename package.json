@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.7",
-    "@lucide/svelte": "^1.27.0",
+    "@lucide/svelte": "^1.96.0",
     "date-fns": "^4.4.0",
     "jszip": "^3.10.1",
     "pako": "^3.0.1",
