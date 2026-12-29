@@ -41,31 +41,31 @@
     <h2 class="text-2xl font-semibold">Questions before opening your export</h2>
     <div class="mt-4 divide-y divide-base-300">
       <details class="py-4">
-        <summary class="cursor-pointer font-semibold"
-          >How do I get my BeReal export?</summary
-        >
+        <summary class="cursor-pointer font-semibold">
+          How do I get my BeReal export?
+        </summary>
         <p class="mt-3">
           Ask BeReal for a downloadable copy of your account data. Follow our
-          <a class="link link-primary" href="/how-to-export-bereal/"
-            >export request guide</a
-          >
+          <a class="link link-primary" href="/how-to-export-bereal/">
+            export request guide
+          </a>
           for the official contact and an example request. This viewer does not log
           into BeReal or request data on your behalf.
         </p>
       </details>
       <details class="py-4">
-        <summary class="cursor-pointer font-semibold"
-          >Is the viewer free, and do I need an account?</summary
-        >
+        <summary class="cursor-pointer font-semibold">
+          Is the viewer free, and do I need an account?
+        </summary>
         <p class="mt-3">
           It is free. No viewer account, subscription or BeReal login is
           required to open a supported export.
         </p>
       </details>
       <details class="py-4">
-        <summary class="cursor-pointer font-semibold"
-          >Are my files uploaded or kept after I close the tab?</summary
-        >
+        <summary class="cursor-pointer font-semibold">
+          Are my files uploaded or kept after I close the tab?
+        </summary>
         <p class="mt-3">
           Your browser processes the selected files locally. The app does not
           upload them or collect product analytics. Imported records stay in
@@ -74,9 +74,9 @@
         </p>
       </details>
       <details class="py-4">
-        <summary class="cursor-pointer font-semibold"
-          >Why are some memories or messages missing?</summary
-        >
+        <summary class="cursor-pointer font-semibold">
+          Why are some memories or messages missing?
+        </summary>
         <p class="mt-3">
           Exports can differ. Review the import report to distinguish missing
           data from skipped or unsupported records. Keep the original ZIP. If
@@ -85,9 +85,9 @@
         </p>
       </details>
       <details class="py-4">
-        <summary class="cursor-pointer font-semibold"
-          >Can I use it offline?</summary
-        >
+        <summary class="cursor-pointer font-semibold">
+          Can I use it offline?
+        </summary>
         <p class="mt-3">
           After loading the app online, a supported browser can cache the app
           shell for offline use. Select your export again when reopening it.

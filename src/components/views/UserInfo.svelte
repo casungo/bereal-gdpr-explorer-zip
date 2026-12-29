@@ -248,11 +248,9 @@
             {#if user.phoneNumber}
               <div class="flex items-center justify-between">
                 <span class="font-medium">Phone:</span>
-                <span class="font-mono"
-                  >{privacyMode
-                    ? "Hidden in privacy mode"
-                    : user.phoneNumber}</span
-                >
+                <span class="font-mono">
+                  {privacyMode ? "Hidden in privacy mode" : user.phoneNumber}
+                </span>
               </div>
             {/if}
 
@@ -295,11 +293,9 @@
             {#if user.deviceId}
               <div class="flex items-center justify-between">
                 <span class="font-medium">Device ID:</span>
-                <span class="font-mono text-xs wrap-anywhere"
-                  >{privacyMode
-                    ? "Hidden in privacy mode"
-                    : user.deviceId}</span
-                >
+                <span class="font-mono text-xs wrap-anywhere">
+                  {privacyMode ? "Hidden in privacy mode" : user.deviceId}
+                </span>
               </div>
             {/if}
 

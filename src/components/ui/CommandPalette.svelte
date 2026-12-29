@@ -188,13 +188,13 @@
             class="w-full"
             onclick={() => select(result.tab)}
           >
-            <span class="min-w-0 flex-1 truncate" title={result.label}
-              >{result.label}</span
-            >
+            <span class="min-w-0 flex-1 truncate" title={result.label}>
+              {result.label}
+            </span>
             {#if result.label !== labels.get(result.tab)}
-              <span class="text-xs text-base-content/70"
-                >{labels.get(result.tab)}</span
-              >
+              <span class="text-xs text-base-content/70">
+                {labels.get(result.tab)}
+              </span>
             {/if}
           </button>
         </li>

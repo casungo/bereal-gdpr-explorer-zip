@@ -146,12 +146,9 @@
           Item
           <select class="select select-sm" bind:value={activeEntryIndex}>
             {#each day.entries as entry, index (entry.key)}
-              <option value={index}
-                >{index + 1} of {day.entries.length} · {format(
-                  entry.date,
-                  "p",
-                )}</option
-              >
+              <option value={index}>
+                {index + 1} of {day.entries.length} · {format(entry.date, "p")}
+              </option>
             {/each}
           </select>
         </label>

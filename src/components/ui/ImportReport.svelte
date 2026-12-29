@@ -60,9 +60,9 @@
     </div>
 
     <details class="mt-2">
-      <summary class="cursor-pointer text-sm font-medium"
-        >Section details</summary
-      >
+      <summary class="cursor-pointer text-sm font-medium">
+        Section details
+      </summary>
       <div class="overflow-x-auto mt-3">
         <table class="table table-sm">
           <thead>

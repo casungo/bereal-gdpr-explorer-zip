@@ -175,9 +175,9 @@
                     <div
                       class="h-10 w-10 rounded-full bg-primary text-primary-content"
                     >
-                      <span class="text-sm"
-                        >{friend.username.slice(0, 2).toUpperCase()}</span
-                      >
+                      <span class="text-sm">
+                        {friend.username.slice(0, 2).toUpperCase()}
+                      </span>
                     </div>
                   </div>
                   <div class="min-w-0 flex-1">
@@ -261,9 +261,9 @@
                     ? format(updatedAtObj, "PPpp")
                     : "Invalid Date"}
                   <tr>
-                    <td class="font-medium truncate max-w-xs"
-                      >{req.fromUserId}</td
-                    >
+                    <td class="font-medium truncate max-w-xs">
+                      {req.fromUserId}
+                    </td>
                     <td>
                       <span
                         class="badge {req.status === 'pending'
